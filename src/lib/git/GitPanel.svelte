@@ -19,6 +19,7 @@
   import ForgeIcon from "./ForgeIcon.svelte";
   import GitPrSection from "./GitPrSection.svelte";
   import GitReviewSection from "./GitReviewSection.svelte";
+  import GitWorktreesSection from "./GitWorktreesSection.svelte";
   import { gitReviewStore } from "./git-review-store.svelte";
   import { commitSides, layoutGraph } from "./git-graph";
   import { gitStore } from "./git-store.svelte";
@@ -28,7 +29,7 @@
   const GRAPH_COMMITS = 30;
   const COLLAPSED_KEY = "termo.git.collapsedSections";
 
-  type SectionId = "changes" | "review" | "pr" | "branches" | "history" | "remotes";
+  type SectionId = "changes" | "review" | "pr" | "branches" | "worktrees" | "history" | "remotes";
 
   function loadCollapsed(): SectionId[] {
     try {
@@ -566,6 +567,13 @@
                 {showRemoteBranches ? t("git.branches.hideRemote") : t("git.branches.showRemote", { n: String(remoteBranches.length) })}
               </button>
             {/if}
+          {/if}
+        </section>
+
+        <section>
+          {@render sectionHead("worktrees", t("worktree.section"), null)}
+          {#if !collapsed.includes("worktrees")}
+            <GitWorktreesSection />
           {/if}
         </section>
 

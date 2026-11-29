@@ -36,7 +36,9 @@
   import { startRemoteOpen } from "$lib/remote/remote-open.svelte";
   import AiModePanel from "$lib/ai-mode/AiModePanel.svelte";
   import StatusBar from "$lib/statusbar/StatusBar.svelte";
-  import { workspaceStore } from "$lib/layout/workspace-store.svelte";
+  import { sessionFolder, workspaceStore } from "$lib/layout/workspace-store.svelte";
+  import { collectSessions } from "$lib/layout/split-tree";
+  import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import {
@@ -198,6 +200,13 @@
       fontFamily: themeStore.effectiveFontFamily,
       lineHeight: theme.font.lineHeight,
     }).catch(() => {});
+  });
+
+  // The worktrees the tabs are in, so each shows its own (see TileChrome).
+  $effect(() => {
+    const root = workspaceStore.root;
+    if (!root) return;
+    worktreeStore.track(collectSessions(root).map((loc) => sessionFolder(loc.session)));
   });
 
   // Modo IA is the switch for every AI feature: turned off (here or from
@@ -487,6 +496,9 @@
     {/if}
     {#if uiState.closeFileTarget}
       <Lazy load={surfaces.loadCloseFileDialog} />
+    {/if}
+    {#if worktreeStore.finish}
+      <Lazy load={surfaces.loadWorktreeFinishDialog} />
     {/if}
     {#if uiState.agentWizard}
       <Lazy load={surfaces.loadAgentWizard} />

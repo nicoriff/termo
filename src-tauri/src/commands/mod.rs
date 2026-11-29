@@ -26,3 +26,4 @@ pub mod starship_commands;
 pub mod window_commands;
 pub mod zellij_commands;
 pub mod window_shape;
+pub mod worktree_commands;

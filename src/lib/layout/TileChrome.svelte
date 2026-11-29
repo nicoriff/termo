@@ -2,6 +2,8 @@
   import { aiStatusStore } from "$lib/ai-mode/ai-status-store.svelte";
   import type { AiSessionStatus } from "$lib/ai-mode/classifier";
   import { sessionFolder, workspaceStore } from "./workspace-store.svelte";
+  import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
+  import { isInside } from "$lib/worktree/worktree-model";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import { isMac } from "$lib/core/platform";
   import { formatKeybindingLabel } from "$lib/core/shortcuts";
@@ -15,6 +17,7 @@
   import type { ShellInfo } from "$lib/core/types";
   import {
     dropZoneAt,
+    collectSessions,
     fileName,
     isConsoleTab,
     type DropZone,
@@ -735,6 +738,30 @@
     if (draft) uiState.openFavoriteDialog(draft);
   }
 
+  /** The worktree (one Termo made) the tab in the menu is in. */
+  const tabMenuWorktree = $derived.by(() => {
+    if (!tabMenuSession) return undefined;
+    const worktree = worktreeStore.forFolder(sessionFolder(tabMenuSession));
+    return worktree?.ours ? worktree : undefined;
+  });
+
+  function finishFromTabMenu() {
+    const worktree = tabMenuWorktree;
+    closeTabMenu();
+    if (worktree) worktreeStore.openFinish({ path: worktree.path });
+  }
+
+  /** Whether another tab of the window is in that worktree too. */
+  function othersInWorktree(path: string, sessionId: string): boolean {
+    const root = workspaceStore.root;
+    if (!root) return false;
+    return collectSessions(root).some((loc) => {
+      if (loc.session.id === sessionId) return false;
+      const folder = sessionFolder(loc.session);
+      return !!folder && isInside(folder, path);
+    });
+  }
+
   function closeFromTabMenu(event: Event) {
     const sessionId = tabMenu?.sessionId;
     closeTabMenu();
@@ -747,6 +774,12 @@
     const session = tile.sessions.find((candidate) => candidate.id === sessionId);
     if (session?.filePath && fileTabs.isDirty(sessionId)) {
       uiState.requestCloseFile({ tileId: tile.id, sessionId, name: fileName(session.filePath) });
+      return;
+    }
+    // The last tab in a worktree Termo made asks what becomes of it.
+    const worktree = session && isConsoleTab(session) ? worktreeStore.forFolder(sessionFolder(session)) : undefined;
+    if (worktree?.ours && !othersInWorktree(worktree.path, sessionId)) {
+      worktreeStore.openFinish({ path: worktree.path, closing: { tileId: tile.id, sessionId } });
       return;
     }
     workspaceStore.closeTab(tile.id, sessionId);
@@ -821,6 +854,7 @@
       {@const session = item.session}
       {@const aiStatus = aiStatusStore.byId[session.id]}
       {@const favorite = appConfigStore.aiModeEnabled ? favoritesStore.forTab(session.id) : null}
+      {@const worktree = isConsoleTab(session) ? worktreeStore.forFolder(sessionFolder(session)) : undefined}
       <div
         class="tile-tab"
         class:active={tile.activeSessionId === session.id}
@@ -900,6 +934,16 @@
             <rect x="2" y="4" width="10" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1" />
             <path d="M7 4V2 M5 8h.01 M9 8h.01" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
+        {/if}
+        {#if worktree}
+          <span class="tile-tab-worktree" title={t("worktree.tabHint", { branch: worktree.branch, base: worktree.base })}>
+            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+              <path d="M3.5 2.8v6.4M3.5 6.2c3.3 0 4.5-.5 4.5-2.6" fill="none" stroke="currentColor" />
+              <circle cx="3.5" cy="2" r="1.1" fill="none" stroke="currentColor" />
+              <circle cx="3.5" cy="10" r="1.1" fill="none" stroke="currentColor" />
+              <circle cx="8" cy="2.8" r="1.1" fill="none" stroke="currentColor" />
+            </svg>
+          </span>
         {/if}
         {#if favorite}
           <span class="tile-tab-favorite" title={t("favorites.tabHint", { name: favoriteLabel(favorite) })}>★</span>
@@ -1386,6 +1430,19 @@
           </button>
         {/each}
         <div class="shell-picker-divider"></div>
+        {#if tabMenuWorktree}
+          <button class="shell-picker-item" role="menuitem" onmouseenter={() => (groupSubmenu = null)} onclick={finishFromTabMenu}>
+            <span class="tab-menu-star" aria-hidden="true">
+              <svg viewBox="0 0 12 12" width="11" height="11">
+                <path d="M3.5 2.8v6.4M3.5 6.2c3.3 0 4.5-.5 4.5-2.6" fill="none" stroke="currentColor" />
+                <circle cx="3.5" cy="2" r="1.1" fill="none" stroke="currentColor" />
+                <circle cx="3.5" cy="10" r="1.1" fill="none" stroke="currentColor" />
+                <circle cx="8" cy="2.8" r="1.1" fill="none" stroke="currentColor" />
+              </svg>
+            </span>
+            <span class="shell-picker-label">{t("worktree.tabMenuFinish")}</span>
+          </button>
+        {/if}
         <button class="shell-picker-item" role="menuitem" onmouseenter={() => (groupSubmenu = null)} onclick={closeFromTabMenu}>
           <span class="tab-menu-star" aria-hidden="true"></span>
           <span class="shell-picker-label">{t("tabs.close")}</span>
@@ -1948,6 +2005,13 @@
   }
 
   /* A favorite conversation is open in this tab (see favorites-store). */
+  .tile-tab-worktree {
+    flex-shrink: 0;
+    display: inline-flex;
+    color: #7fc8a9;
+    opacity: 0.9;
+  }
+
   .tile-tab-favorite {
     flex-shrink: 0;
     font-size: 11px;

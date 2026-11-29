@@ -5,6 +5,7 @@ import type { AgentSpec, Project } from "./agents-client";
 import type { ChangelogEntry } from "$lib/app/release-notes";
 import type { ToolId } from "$lib/ai-mode/pattern-table";
 import { appConfigStore } from "./app-config.svelte";
+import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
 
 /** What closing would end (consoles with a command running, agents at
  * work) and, apart, what keeps running in the background (see quit.ts). */
@@ -108,6 +109,7 @@ class UiState {
       this.whatsNew !== null ||
       this.agentLaunch !== null ||
       this.closeFileTarget !== null ||
+      worktreeStore.finish !== null ||
       this.agentWizard !== null ||
       this.projectDialog !== null ||
       this.orchestrationDialog ||

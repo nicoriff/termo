@@ -7,11 +7,10 @@
 //! a console would (see git/mod.rs), hooks and all.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
-use crate::git::{self, git_command};
-use crate::i18n::{tr, Msg};
+use crate::git;
 
+#[cfg(test)]
 use super::model::valid_branch;
 
 /// The branch a task works on.
@@ -29,85 +28,9 @@ pub fn is_repo(dir: &Path) -> bool {
     git::repo_root(dir).is_some()
 }
 
-pub fn current_branch(repo: &Path) -> Option<String> {
-    git::read_line(repo, &["rev-parse", "--abbrev-ref", "HEAD"]).filter(|branch| branch != "HEAD")
-}
-
-fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
-    let output = git_command(repo)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| err.to_string())?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        let said = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(if said.is_empty() { format!("git {}", args.join(" ")) } else { said })
-    }
-}
-
-fn branch_exists(repo: &Path, branch: &str) -> bool {
-    run(repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok()
-}
-
-/// Checks out `branch` in `folder`: a new branch from `base` (the current
-/// one when empty), or the branch as it was when it's there already — a
-/// task that comes back keeps its work.
-pub fn create(repo: &Path, folder: &Path, branch: &str, base: &str) -> Result<(), String> {
-    if folder.join(".git").exists() {
-        return Ok(());
-    }
-    // Saved by an older build, or by hand: never as an option to git.
-    if !valid_branch(branch) || !valid_branch(base) {
-        return Err(tr(Msg::KanbanBadBranch));
-    }
-    if let Some(parent) = folder.parent() {
-        std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
-    }
-    // A folder left by a worktree git forgot about.
-    let _ = run(repo, &["worktree", "prune"]);
-    let folder_text = folder.to_string_lossy();
-    if branch_exists(repo, branch) {
-        run(repo, &["worktree", "add", &folder_text, branch]).map(|_| ())
-    } else {
-        let base = if base.trim().is_empty() { "HEAD" } else { base.trim() };
-        run(repo, &["worktree", "add", "-b", branch, &folder_text, base]).map(|_| ())
-    }
-}
-
-/// Takes the worktree away, and the branch with it when `drop_branch`.
-pub fn remove(repo: &Path, folder: &Path, branch: &str, drop_branch: bool) {
-    if folder.exists() {
-        let _ = run(repo, &["worktree", "remove", "--force", &folder.to_string_lossy()]);
-        let _ = std::fs::remove_dir_all(folder);
-    }
-    let _ = run(repo, &["worktree", "prune"]);
-    if drop_branch && !branch.is_empty() {
-        let _ = run(repo, &["branch", "-D", branch]);
-    }
-}
-
-/// Merges a task's branch into `base` in the board's own folder, which has
-/// to be on that branch. A merge that conflicts is undone: the folder is
-/// left as it was and the error says why.
-pub fn merge(repo: &Path, branch: &str, base: &str, message: &str) -> Result<(), String> {
-    if !valid_branch(branch) || !valid_branch(base) {
-        return Err(tr(Msg::KanbanBadBranch));
-    }
-    let current = current_branch(repo).unwrap_or_default();
-    let base = if base.trim().is_empty() { current.as_str() } else { base.trim() };
-    if current != base {
-        return Err(format!("{} → {base}", if current.is_empty() { "HEAD" } else { current.as_str() }));
-    }
-    match run(repo, &["merge", "--no-ff", "-m", message, branch]) {
-        Ok(_) => Ok(()),
-        Err(error) => {
-            let _ = run(repo, &["merge", "--abort"]);
-            Err(error)
-        }
-    }
-}
+pub use crate::git::worktree::{create, current_branch, merge, remove};
+#[cfg(test)]
+use crate::git::worktree::{branch_exists, run};
 
 #[cfg(test)]
 mod tests {
