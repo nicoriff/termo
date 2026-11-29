@@ -267,6 +267,12 @@ pub enum Msg<'a> {
     GitNoRemote,
     GitDetached,
     GitCommitNeedsMessage,
+    WorktreeMainOnOtherBranch(&'a str, &'a str),
+    WorktreeNeedsName,
+    WorktreeSetupFailed(&'a str),
+    WorktreeSetupTimedOut,
+    WorktreeNotFound,
+    WorktreeNothingToMerge,
     /// The service's CLI: gh or glab.
     PrCliMissing(&'a str),
     PrNotSignedIn(&'a str),
@@ -758,6 +764,22 @@ fn tr_in(lang: Lang, msg: Msg) -> String {
         (GitDetached, En) => "You aren't on a branch (detached HEAD): switch to one first".into(),
         (GitCommitNeedsMessage, Es) => "Escribí un mensaje para el commit".into(),
         (GitCommitNeedsMessage, En) => "Write a message for the commit".into(),
+        (WorktreeMainOnOtherBranch(current, base), Es) => {
+            format!("La carpeta principal está en «{current}», no en «{base}»: cambiala a «{base}» para mergear")
+        }
+        (WorktreeMainOnOtherBranch(current, base), En) => {
+            format!("The main folder is on \"{current}\", not \"{base}\": switch it to \"{base}\" to merge")
+        }
+        (WorktreeNeedsName, Es) => "Poné un nombre para la tarea (letras o números)".into(),
+        (WorktreeNeedsName, En) => "Give the task a name (letters or numbers)".into(),
+        (WorktreeSetupFailed(code), Es) => format!("La preparación falló (código {code})"),
+        (WorktreeSetupFailed(code), En) => format!("The setup failed (code {code})"),
+        (WorktreeSetupTimedOut, Es) => "La preparación tardó demasiado y se cortó".into(),
+        (WorktreeSetupTimedOut, En) => "The setup took too long and was stopped".into(),
+        (WorktreeNotFound, Es) => "Ese worktree ya no está".into(),
+        (WorktreeNotFound, En) => "That worktree is gone".into(),
+        (WorktreeNothingToMerge, Es) => "No hay commits para mergear: commiteá los cambios primero".into(),
+        (WorktreeNothingToMerge, En) => "There are no commits to merge: commit the changes first".into(),
         (PrCliMissing(cli), Es) => format!("Hace falta tener instalado «{cli}»"),
         (PrCliMissing(cli), En) => format!("\"{cli}\" needs to be installed"),
         (PrNotSignedIn(cli), Es) => format!("Iniciá sesión con «{cli} auth login» en una consola"),
@@ -986,6 +1008,12 @@ mod tests {
             Msg::GitNoRemote,
             Msg::GitDetached,
             Msg::GitCommitNeedsMessage,
+            Msg::WorktreeMainOnOtherBranch("a", "b"),
+            Msg::WorktreeNeedsName,
+            Msg::WorktreeSetupFailed("1"),
+            Msg::WorktreeSetupTimedOut,
+            Msg::WorktreeNotFound,
+            Msg::WorktreeNothingToMerge,
             Msg::PrCliMissing("gh"),
             Msg::PrNotSignedIn("gh"),
             Msg::PrUnreadable("gh"),

@@ -23,6 +23,7 @@ pub mod ops;
 pub mod pr;
 pub mod review;
 pub mod snapshot;
+pub mod worktree;
 
 #[derive(Serialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
