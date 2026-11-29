@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-11-29",
+    "es": [
+      "**Agentes en un worktree**: al abrir un agente aparece **En un worktree nuevo…**, que le da su propia rama y su propia carpeta al lado del repositorio, así varios agentes trabajan en el mismo repo sin pisarse y tu carpeta principal no se toca. Termo copia lo que git no trae (los `.env`, la configuración local de Claude Code) y corre el comando de preparación, como `npm install`, en una consola al lado del agente, que abre sin esperarlo. La preparación se puede guardar en `.termo/worktree.json` para la próxima vez.",
+      "**Terminar un worktree**: al cerrar su última pestaña, o con clic derecho → **Terminar worktree…**, Termo muestra cuántos commits y archivos tiene y ofrece commitear lo pendiente, mergearlo en su rama base (y borrar la carpeta y la rama), abrir un PR, dejarlo para después o descartarlo. Si el merge choca, la carpeta principal queda como estaba y los conflictos se le pasan al agente para que los resuelva en su worktree.",
+      "**Worktrees en el panel de Git**: una sección nueva lista los worktrees del repositorio, con su rama, los commits que llevan y los cambios sin commitear. Desde ahí se vuelve a abrir el agente, se abre una consola en esa carpeta o se termina. Las pestañas que trabajan en un worktree muestran un ícono de rama."
+    ],
+    "en": [
+      "**Agents in a worktree**: opening an agent now offers **In a new worktree…**, which gives it its own branch and its own folder beside the repository, so several agents can work on the same repo without getting in each other's way and your main folder isn't touched. Termo copies what git doesn't bring (`.env` files, Claude Code's local settings) and runs the setup command, such as `npm install`, in a console beside the agent, which opens without waiting for it. The setup can be saved to `.termo/worktree.json` for next time.",
+      "**Finishing a worktree**: closing its last tab, or right-clicking it → **Finish worktree…**, shows how many commits and files it has and offers to commit what's pending, merge it into its base branch (deleting the folder and the branch), open a PR, leave it for later or discard it. If the merge conflicts, the main folder is left as it was and the conflicts go to the agent to resolve in its worktree.",
+      "**Worktrees in the Git panel**: a new section lists the repository's worktrees, with their branch, the commits they carry and their uncommitted changes. From there you open the agent again, open a console in that folder or finish it. Tabs working in a worktree show a branch icon."
+    ]
+  },
+  {
     "version": "0.32.0",
     "date": "2026-11-16",
     "es": [
