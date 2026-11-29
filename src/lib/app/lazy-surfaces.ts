@@ -21,7 +21,8 @@ export const loadUpdateDialog = lazy(() => import("$lib/app/UpdateDialog.svelte"
 export const loadWhatsNewDialog = lazy(() => import("$lib/app/WhatsNewDialog.svelte"));
 export const loadOnboardingWizard = lazy(() => import("$lib/onboarding/OnboardingWizard.svelte"));
 export const loadAgentLaunchDialog = lazy(() => import("$lib/agent-launch/AgentLaunchDialog.svelte"));
-export const loadCloseFileDialog = lazy(() => import("$lib/editor/CloseFileDialog.svelte"));
+export const loadWorktreeFinishDialog = lazy(() => import("$lib/worktree/WorktreeFinishDialog.svelte"));
+export const loadCloseFileDialog =lazy(() => import("$lib/editor/CloseFileDialog.svelte"));
 export const loadAgentWizard = lazy(() => import("$lib/agents/AgentWizard.svelte"));
 export const loadProjectDialog = lazy(() => import("$lib/agents/ProjectDialog.svelte"));
 export const loadOrchestrationDialog = lazy(() => import("$lib/agents/OrchestrationDialog.svelte"));

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { t } from "$lib/i18n/i18n.svelte";
   import {
@@ -22,12 +23,14 @@
 
   let { here, repo, tool, onBack, onReady }: Props = $props();
 
+  /** What the fields start from: the repository as it was when the form opened. */
+  const initial = untrack(() => repo);
   let task = $state("");
-  let base = $state(repo.current ?? repo.branches[0] ?? "");
-  let copyText = $state(repo.setup.copy.join(", "));
-  let command = $state(repo.setup.command);
+  let base = $state(initial.current ?? initial.branches[0] ?? "");
+  let copyText = $state(initial.setup.copy.join(", "));
+  let command = $state(initial.setup.command);
   let remember = $state(false);
-  let setupOpen = $state(!repo.setupSaved && (repo.setup.copy.length > 0 || repo.setup.command !== ""));
+  let setupOpen = $state(!initial.setupSaved && (initial.setup.copy.length > 0 || initial.setup.command !== ""));
 
   let phase = $state<"form" | "creating" | "preparing" | "failed">("form");
   let error = $state<string | null>(null);
@@ -91,7 +94,12 @@
     if (event.key === "Escape") {
       event.preventDefault();
       if (!busy && phase !== "failed") onBack();
-    } else if (event.key === "Enter" && phase === "form" && !(event.target instanceof HTMLTextAreaElement)) {
+    } else if (
+      event.key === "Enter" &&
+      phase === "form" &&
+      event.target instanceof HTMLInputElement &&
+      event.target.type !== "checkbox"
+    ) {
       event.preventDefault();
       void submit();
     }

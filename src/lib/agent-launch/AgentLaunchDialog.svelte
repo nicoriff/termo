@@ -11,6 +11,9 @@
   import { breadcrumbs, samePath, typeAheadIndex } from "./folder-nav";
   import { launchAgent } from "./launch-agent";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
+  import { worktreeRepo, type CreatedWorktree, type WorktreeRepo } from "$lib/core/worktree-client";
+  import WorktreeLaunchForm from "$lib/worktree/WorktreeLaunchForm.svelte";
+  import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
 
   /** How the step change slides in. */
   const SLIDE_PX = 70;
@@ -59,8 +62,25 @@
    * So it goes straight to the browser, and backing out of it closes. */
   const browseOnly = uiState.agentLaunch?.target.kind === "shell" || picking;
 
-  let step = $state<"choose" | "browse">("choose");
+  let step = $state<"choose" | "browse" | "worktree">("choose");
   let choice = $state(0);
+  /** The repository "here" is in, when it's one: it offers "In a new worktree…". */
+  let repo = $state<WorktreeRepo | null>(null);
+  const choices = $derived(target.kind === "agent" ? 3 : 2);
+  if (uiState.agentLaunch?.target.kind === "agent" && uiState.agentLaunch.here) {
+    worktreeRepo(uiState.agentLaunch.here)
+      .then((found) => (repo = found))
+      .catch(() => {});
+  }
+
+  function openWorktree() {
+    if (repo && launch.here) step = "worktree";
+  }
+
+  function startInWorktree(created: CreatedWorktree) {
+    start(created.path);
+    void worktreeStore.refresh(created.path);
+  }
   /**
    * The carousel: every folder walked through, from the starting places down
    * to the current one at `depth`, plus the selected folder's contents right
@@ -334,9 +354,16 @@
       startCreate();
       return;
     }
+    // The form has its own keys (see WorktreeLaunchForm).
+    if (step === "worktree") return;
     if (step === "choose") {
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") choice = choice === 0 ? 1 : 0;
-      else if (event.key === "Enter") choice === 0 ? start(launch.here ?? undefined) : void openBrowser();
+      if (event.key === "ArrowDown") choice = (choice + 1) % choices;
+      else if (event.key === "ArrowUp") choice = (choice + choices - 1) % choices;
+      else if (event.key === "Enter") {
+        if (choice === 0) start(launch.here ?? undefined);
+        else if (choice === 1) void openBrowser();
+        else openWorktree();
+      }
       else if (event.key === "ArrowRight" && choice === 1) void openBrowser();
       else if (event.key === "Escape") close();
       else return;
@@ -460,6 +487,44 @@
             <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" />
           </svg>
         </button>
+        {#if target.kind === "agent"}
+          <button
+            class="launch-row"
+            class:selected={choice === 2}
+            class:unavailable={!repo}
+            onpointermove={() => (choice = 2)}
+            onclick={openWorktree}
+          >
+            <svg class="row-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5 3.8v8.4M5 8.2c4.4 0 6-.6 6-3.4" fill="none" stroke="currentColor" stroke-width="1.1" />
+              <circle cx="5" cy="3" r="1.6" fill="none" stroke="currentColor" stroke-width="1.1" />
+              <circle cx="5" cy="13" r="1.6" fill="none" stroke="currentColor" stroke-width="1.1" />
+              <circle cx="11" cy="4" r="1.6" fill="none" stroke="currentColor" stroke-width="1.1" />
+            </svg>
+            <span class="row-main">
+              <span class="row-title">{t("worktree.launchRow")}</span>
+              <span class="row-sub">{repo ? t("worktree.launchRowHint") : t("worktree.launchRowUnavailable")}</span>
+            </span>
+            <svg class="row-chevron" viewBox="0 0 6 10" aria-hidden="true">
+              <path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" />
+            </svg>
+          </button>
+        {/if}
+      </div>
+    {:else if step === "worktree"}
+      <div in:fly={{ x: SLIDE_PX, duration: SLIDE_MS, easing: cubicOut }}>
+        {#if repo && launch.here && target.kind === "agent"}
+          <WorktreeLaunchForm
+            here={launch.here}
+            {repo}
+            tool={target.tool}
+            onBack={() => {
+              step = "choose";
+              dialogEl?.focus();
+            }}
+            onReady={startInWorktree}
+          />
+        {/if}
       </div>
     {:else}
       <div class="browser" in:fly={{ x: SLIDE_PX, duration: SLIDE_MS, easing: cubicOut }}>
@@ -711,6 +776,11 @@
   .folder.selected {
     background: rgba(58, 109, 240, 0.16);
     border-color: var(--pane-active-border, #3a6df0);
+  }
+
+  .launch-row.unavailable {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .row-icon {
