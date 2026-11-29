@@ -14,16 +14,13 @@
 //! These are actions the user asked for, so git runs the way a console would
 //! (see git/mod.rs), hooks and all. Reads go through `git::read`.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{brings_filters, git_command, is_branch_name, no_window, read, read_line};
+use super::{brings_filters, git_command, is_branch_name, read, read_line};
 use crate::i18n::{tr, Msg};
 
 /// Branches of agent tabs' worktrees start with this.
@@ -32,11 +29,6 @@ pub const BRANCH_PREFIX: &str = "termo/wt/";
 const KANBAN_PREFIX: &str = "termo/kanban/";
 /// Where a repository's preparation is remembered, relative to its root.
 pub const SETUP_FILE: &str = ".termo/worktree.json";
-/// How long a preparation command may take.
-const SETUP_TIMEOUT: Duration = Duration::from_secs(20 * 60);
-/// How much of what it printed comes back when it fails.
-const OUTPUT_TAIL: usize = 4000;
-
 // ---- Running git
 
 pub(crate) fn run(repo: &Path, args: &[&str]) -> Result<String, String> {
@@ -440,99 +432,6 @@ pub fn copy_files(main: &Path, folder: &Path, patterns: &[String]) -> Result<Vec
         }
     }
     Ok(copied)
-}
-
-fn shell_command(line: &str) -> Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let comspec = std::env::var("ComSpec").unwrap_or_else(|_| r"C:\Windows\System32\cmd.exe".into());
-        let mut command = Command::new(comspec);
-        // `/d`: no AutoRun from the registry; `/s` with the quotes: the line
-        // goes to cmd.exe exactly as typed.
-        command.args(["/d", "/s", "/c"]).raw_arg(format!("\"{line}\""));
-        command
-    }
-    #[cfg(not(windows))]
-    {
-        // The login shell, interactive: where nvm and friends put node on PATH.
-        let shell = std::env::var("SHELL").ok().filter(|shell| !shell.is_empty()).unwrap_or_else(|| "/bin/sh".into());
-        let mut command = Command::new(shell);
-        command.args(["-l", "-i", "-c", line]);
-        command
-    }
-}
-
-fn tail(text: &str) -> String {
-    let text = text.trim_end();
-    if text.len() <= OUTPUT_TAIL {
-        return text.to_string();
-    }
-    let mut start = text.len() - OUTPUT_TAIL;
-    while !text.is_char_boundary(start) {
-        start += 1;
-    }
-    format!("…{}", &text[start..])
-}
-
-/// Runs the preparation command in the worktree, to its end. Fails with
-/// the last of what it printed.
-pub fn run_setup(folder: &Path, line: &str) -> Result<(), String> {
-    let line = line.trim();
-    if line.is_empty() {
-        return Ok(());
-    }
-    let mut command = shell_command(line);
-    command.current_dir(folder).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    no_window(&mut command);
-    let mut child = command.spawn().map_err(|err| tr(Msg::WorktreeSetupFailed(&err.to_string())))?;
-    let output = Arc::new(Mutex::new(String::new()));
-    let readers: Vec<_> = [child.stdout.take().map(|out| Box::new(out) as Box<dyn Read + Send>), child.stderr.take().map(|err| Box::new(err) as Box<dyn Read + Send>)]
-        .into_iter()
-        .flatten()
-        .map(|mut stream| {
-            let output = output.clone();
-            std::thread::spawn(move || {
-                let mut buffer = [0u8; 4096];
-                while let Ok(read) = stream.read(&mut buffer) {
-                    if read == 0 {
-                        break;
-                    }
-                    let mut all = output.lock().unwrap();
-                    all.push_str(&String::from_utf8_lossy(&buffer[..read]));
-                    // Only the end is ever shown.
-                    if all.len() > OUTPUT_TAIL * 4 {
-                        *all = tail(&all);
-                    }
-                }
-            })
-        })
-        .collect();
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if started.elapsed() > SETUP_TIMEOUT => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(200)),
-            Err(_) => break None,
-        }
-    };
-    for reader in readers {
-        let _ = reader.join();
-    }
-    let printed = tail(&output.lock().unwrap());
-    match status {
-        Some(status) if status.success() => Ok(()),
-        Some(status) => {
-            let code = status.code().map(|code| code.to_string()).unwrap_or_else(|| "?".into());
-            Err(format!("{}\n\n{printed}", tr(Msg::WorktreeSetupFailed(&code))))
-        }
-        None => Err(format!("{}\n\n{printed}", tr(Msg::WorktreeSetupTimedOut))),
-    }
 }
 
 // ---- Folder trust

@@ -269,8 +269,6 @@ pub enum Msg<'a> {
     GitCommitNeedsMessage,
     WorktreeMainOnOtherBranch(&'a str, &'a str),
     WorktreeNeedsName,
-    WorktreeSetupFailed(&'a str),
-    WorktreeSetupTimedOut,
     WorktreeNotFound,
     WorktreeNothingToMerge,
     /// The service's CLI: gh or glab.
@@ -772,10 +770,6 @@ fn tr_in(lang: Lang, msg: Msg) -> String {
         }
         (WorktreeNeedsName, Es) => "Poné un nombre para la tarea (letras o números)".into(),
         (WorktreeNeedsName, En) => "Give the task a name (letters or numbers)".into(),
-        (WorktreeSetupFailed(code), Es) => format!("La preparación falló (código {code})"),
-        (WorktreeSetupFailed(code), En) => format!("The setup failed (code {code})"),
-        (WorktreeSetupTimedOut, Es) => "La preparación tardó demasiado y se cortó".into(),
-        (WorktreeSetupTimedOut, En) => "The setup took too long and was stopped".into(),
         (WorktreeNotFound, Es) => "Ese worktree ya no está".into(),
         (WorktreeNotFound, En) => "That worktree is gone".into(),
         (WorktreeNothingToMerge, Es) => "No hay commits para mergear: commiteá los cambios primero".into(),
@@ -1010,8 +1004,6 @@ mod tests {
             Msg::GitCommitNeedsMessage,
             Msg::WorktreeMainOnOtherBranch("a", "b"),
             Msg::WorktreeNeedsName,
-            Msg::WorktreeSetupFailed("1"),
-            Msg::WorktreeSetupTimedOut,
             Msg::WorktreeNotFound,
             Msg::WorktreeNothingToMerge,
             Msg::PrCliMissing("gh"),

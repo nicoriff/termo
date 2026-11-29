@@ -75,10 +75,12 @@ pub async fn worktree_create(path: String, slug: String, base: String, task: Str
         .unwrap_or_else(|| Err(tr(Msg::GitFailed("worktree"))))
 }
 
-/// Gets a new worktree ready: trusts it where the main folder already is,
-/// copies the files git doesn't bring, and runs the preparation command —
-/// shown in the dialog before the user asked for it. `remember` saves the
-/// preparation to the repository's `.termo/worktree.json`.
+/// Gets a new worktree ready: trusts it where the main folder already is
+/// and copies the files git doesn't bring. The preparation command isn't
+/// run here: the launch dialog types it into a console beside the agent,
+/// so the agent doesn't wait for it and its output shows as it runs.
+/// `remember` saves the preparation to the repository's
+/// `.termo/worktree.json`.
 #[tauri::command]
 pub async fn worktree_prepare(path: String, setup: Setup, remember: bool) -> Result<Vec<String>, String> {
     let folder = absolute(&path).ok_or_else(|| tr(Msg::WorktreeNotFound))?;
@@ -89,9 +91,7 @@ pub async fn worktree_prepare(path: String, setup: Setup, remember: bool) -> Res
         }
         worktree::carry_claude_trust(&main, &folder);
         worktree::carry_gemini_trust(&main, &folder);
-        let copied = worktree::copy_files(&main, &folder, &setup.copy)?;
-        worktree::run_setup(&folder, &setup.command)?;
-        Ok(copied)
+        worktree::copy_files(&main, &folder, &setup.copy)
     })
     .await
     .unwrap_or_else(|| Err(tr(Msg::GitFailed("worktree"))))

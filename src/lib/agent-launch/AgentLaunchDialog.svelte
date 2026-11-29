@@ -14,6 +14,7 @@
   import { worktreeRepo, type CreatedWorktree, type WorktreeRepo } from "$lib/core/worktree-client";
   import WorktreeLaunchForm from "$lib/worktree/WorktreeLaunchForm.svelte";
   import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
+  import { openInWorktree } from "$lib/worktree/setup-console";
 
   /** How the step change slides in. */
   const SLIDE_PX = 70;
@@ -77,8 +78,11 @@
     if (repo && launch.here) step = "worktree";
   }
 
-  function startInWorktree(created: CreatedWorktree) {
-    start(created.path);
+  function startInWorktree(created: CreatedWorktree, command: string) {
+    const { target, tileId } = launch;
+    if (target.kind !== "agent") return;
+    close();
+    void openInWorktree(target.tool, tileId, created.path, command);
     void worktreeStore.refresh(created.path);
   }
   /**

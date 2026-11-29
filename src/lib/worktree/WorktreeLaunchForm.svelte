@@ -17,8 +17,9 @@
     repo: WorktreeRepo;
     tool: string;
     onBack: () => void;
-    /** The worktree is ready: open the agent there. */
-    onReady: (created: CreatedWorktree) => void;
+    /** The worktree is ready: open the agent there, and `command` (when
+     * there's one) in a console beside it. */
+    onReady: (created: CreatedWorktree, command: string) => void;
   }
 
   let { here, repo, tool, onBack, onReady }: Props = $props();
@@ -75,7 +76,7 @@
     phase = "preparing";
     try {
       await prepareWorktree(created.path, { copy: parseCopyList(copyText), command: command.trim() }, remember);
-      onReady(created);
+      onReady(created, command.trim());
     } catch (reason) {
       output = String(reason);
       phase = "failed";
@@ -198,7 +199,7 @@
     <div class="progress" aria-live="polite">
       <span class="spinner" aria-hidden="true"></span>
       <span class="progress-text">
-        {phase === "creating" ? t("worktree.creating") : command.trim() ? t("worktree.preparing", { command: command.trim() }) : t("worktree.creating")}
+        {phase === "creating" ? t("worktree.creating") : t("worktree.preparing")}
       </span>
       <span class="elapsed">{seconds(elapsed)}</span>
     </div>
@@ -207,7 +208,7 @@
     <pre class="output">{output}</pre>
     <div class="actions">
       <button class="button danger" onclick={() => void discard()}>{t("worktree.discard")}</button>
-      <button class="button primary" onclick={() => created && onReady(created)}>{t("worktree.openAnyway")}</button>
+      <button class="button primary" onclick={() => created && onReady(created, command.trim())}>{t("worktree.openAnyway")}</button>
     </div>
   {/if}
 </div>
