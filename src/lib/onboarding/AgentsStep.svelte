@@ -7,6 +7,7 @@
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import { themeStore } from "$lib/theme/theme-store.svelte";
+  import { openPreferencesWindow } from "$lib/core/window-client";
 
   let {
     status,
@@ -171,9 +172,24 @@
     <p class="onb-error" role="alert">{t("onboarding.agents.failed", { error })}</p>
   {/if}
   <p class="onb-hint">{t("onboarding.agents.hint")}</p>
+  <p class="onb-hint">
+    {t("onboarding.agents.local")}
+    <button class="local-link" onclick={() => void openPreferencesWindow("local-models")}>
+      {t("onboarding.agents.localLink")}
+    </button>
+  </p>
 </div>
 
 <style>
+  .local-link {
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: var(--pane-active-border, #3a6df0);
+    cursor: pointer;
+  }
+
   .diagram {
     position: relative;
     width: min(100%, 380px);

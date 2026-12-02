@@ -1,6 +1,6 @@
 //! The wizard's "Build it with AI": an agent CLI, asked for a structured
 //! answer, turns the user's plain description into a first draft of every
-//! step â€” name, task, logic, autonomy, tools, schedule â€” that the user then
+//! step — name, task, logic, autonomy, tools, schedule — that the user then
 //! reviews.
 //!
 //! Asking is here too, for everything in Termo that needs an answer in a
@@ -121,12 +121,12 @@ Turn the user's description below into a draft agent:
 - name: short (2-4 words).
 - icon: one emoji that fits.
 - task: the concrete request it receives on every run, in the imperative, one or two sentences.
-- instructions: its logic, as plain text with three short sections â€” Steps (a numbered \
+- instructions: its logic, as plain text with three short sections — Steps (a numbered \
 list), Rules (bullets: what it must and must never do; always include not asking questions \
 and keeping the final answer short and readable), and Done when (one line). Write the section \
 headings in the same language as the rest.
 - autonomy: the LEAST it needs. \"read\" looks at files and can run git commands that only \
-read (log, diff, status, show, blame, branch) â€” enough for reviews and summaries of a repo; \
+read (log, diff, status, show, blame, branch) — enough for reviews and summaries of a repo; \
 \"edit\" also creates and changes files; \"run\" also runs any shell command (git pull or \
 commit, scripts, moving files). Pick \"run\" only when nothing else can do the job.
 - web: true only if it needs current information from the internet.
@@ -134,7 +134,7 @@ commit, scripts, moving files). Pick \"run\" only when nothing else can do the j
 minutes, or \"daily\" with at as HH:MM (24 h) and weekdays (0 = Sunday; empty = every day). \
 Fill unused fields with 0, \"\" and [].
 - integrations: external services it needs beyond files and the web (GitHub issues, Slack, a \
-databaseâ€¦), each as a short search query for the MCP server registry plus why; empty if none.
+database…), each as a short search query for the MCP server registry plus why; empty if none.
 - explanation: 2-3 sentences for the user on the choices you made, especially the permission \
 level.
 
@@ -208,8 +208,8 @@ pub struct Ask<'a> {
     pub dir: &'a Path,
     /// Empty: the CLI's default.
     pub model: &'a str,
-    /// Lets it look at `dir` before answering â€” read, search, and the git
-    /// commands that only read, the same an agent that can "only look" gets â€”
+    /// Lets it look at `dir` before answering — read, search, and the git
+    /// commands that only read, the same an agent that can "only look" gets —
     /// and nothing outside it.
     pub read_files: bool,
     pub timeout: Duration,
@@ -356,7 +356,7 @@ fn shaped_prompt(text: &str, schema: &serde_json::Value, problem: Option<&str>) 
         None => String::new(),
     };
     format!(
-        "{text}\n\n---\nAnswer with one JSON object and nothing else â€” no explanation before or after it, no code fence â€” \
+        "{text}\n\n---\nAnswer with one JSON object and nothing else — no explanation before or after it, no code fence — \
 that matches this JSON Schema:\n{schema}{again}"
     )
 }
@@ -831,8 +831,8 @@ mod tests {
 
     #[test]
     fn the_prompt_carries_the_description_and_the_language() {
-        let text = prompt("resumÃ­ mis commits", "C:\\repo", Lang::Es);
-        assert!(text.contains("resumÃ­ mis commits"));
+        let text = prompt("resumí mis commits", "C:\\repo", Lang::Es);
+        assert!(text.contains("resumí mis commits"));
         assert!(text.contains("C:\\repo"));
         assert!(text.contains("Spanish"));
         assert!(prompt("x", "", Lang::En).contains("private, empty folder"));
@@ -844,7 +844,7 @@ mod tests {
             "type": "result",
             "is_error": false,
             "structured_output": {
-                "name": "Resumen", "icon": "ðŸ“Š", "task": "ResumÃ­", "instructions": "Pasos",
+                "name": "Resumen", "icon": "📊", "task": "Resumí", "instructions": "Pasos",
                 "autonomy": "read", "web": false,
                 "schedule": { "kind": "daily", "minutes": 0, "at": "09:00", "weekdays": [] },
                 "integrations": [], "explanation": "Solo lee."

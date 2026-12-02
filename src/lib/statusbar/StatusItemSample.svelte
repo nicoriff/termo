@@ -116,6 +116,8 @@
   <span class="status-item">{clock}</span>
 {:else if item.id === "system.daemon"}
   <span class="status-item" style="color:#e3b341"><span class="status-dot" style="background:#e3b341"></span>{t("statusBar.daemonDown")}</span>
+{:else if item.id === "system.ollama"}
+  <span class="status-item"><span class="status-dot" style="background:#89d185"></span>Ollama · qwen3:4b</span>
 {:else if item.id === "system.remote"}
   <span class="status-item"><span class="status-dot"></span>{t("remote.viewers", { count: "1" })}</span>
 {/if}

@@ -23,6 +23,26 @@ pub async fn local_status() -> Result<local_models::LocalStatus, String> {
     off_main(local_models::status).await
 }
 
+/// What the status bar's Ollama item shows: whether it answers and what it
+/// has in memory. Cheap (two quick calls), unlike `local_status`, which
+/// measures the models folder.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Brief {
+    pub running: bool,
+    pub loaded: Vec<ollama::Loaded>,
+}
+
+#[tauri::command]
+pub async fn local_brief() -> Result<Brief, String> {
+    off_main(|| {
+        let host = local_models::host();
+        let running = ollama::version(&host).is_some();
+        Brief { running, loaded: if running { ollama::loaded(&host) } else { Vec::new() } }
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn local_hardware() -> Result<hardware::Hardware, String> {
     off_main(hardware::detect).await

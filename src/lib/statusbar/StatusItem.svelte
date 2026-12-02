@@ -13,6 +13,7 @@
   import GitStatusItem from "./items/GitStatusItem.svelte";
   import MemoryItem from "./items/MemoryItem.svelte";
   import NudgeItem from "./items/NudgeItem.svelte";
+  import OllamaItem from "./items/OllamaItem.svelte";
   import PathItem from "./items/PathItem.svelte";
   import PlanItem from "./items/PlanItem.svelte";
   import PromptItem from "./items/PromptItem.svelte";
@@ -60,4 +61,6 @@
   <DaemonItem />
 {:else if item.id === "system.remote"}
   <RemoteItem />
+{:else if item.id === "system.ollama"}
+  <OllamaItem />
 {/if}

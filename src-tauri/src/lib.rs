@@ -459,6 +459,7 @@ pub fn run() {
             commands::marketplace_commands::install_agent_cli,
             commands::marketplace_commands::cancel_agent_cli_install,
             commands::local_model_commands::local_status,
+            commands::local_model_commands::local_brief,
             commands::local_model_commands::local_hardware,
             commands::local_model_commands::local_disks,
             commands::local_model_commands::local_catalog,

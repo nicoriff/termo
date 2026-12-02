@@ -147,6 +147,10 @@ export const es = {
   },
   statusBar: {
     aiMode: "Modo IA: {state}",
+    ollamaOff: "Ollama apagado",
+    ollamaOffHint: "Ollama no responde. Clic para iniciarlo en Modelos locales.",
+    ollamaIdle: "Ollama está funcionando, sin ningún modelo en memoria.",
+    ollamaLoaded: "{model}: {vram} en la placa de video, de {total}",
     daemonDown: "Las consolas no se mantienen",
     daemonDownHint:
       "El proceso que mantiene las consolas abiertas no responde. Las consolas nuevas se abren en Termo y se cierran con él. Clic para reiniciarlo desde Preferencias.",
@@ -292,6 +296,8 @@ export const es = {
       clockHint: "La hora; la fecha, al pasar el mouse.",
       daemon: "Consolas persistentes",
       daemonHint: "Avisa cuando el proceso que mantiene las consolas abiertas no responde.",
+      ollama: "Ollama",
+      ollamaHint: "Si Ollama está funcionando y qué modelo local tiene en memoria.",
       remote: "Conexiones remotas",
       remoteHint: "Quién está conectado desde otra computadora de la tailnet.",
     },
@@ -2951,6 +2957,8 @@ export const es = {
       applying: "Aplicando…",
       failed: "No se pudieron aplicar los hooks: {error}",
       hint: "Se agregan a la configuración de cada agente, con una copia de respaldo antes del primer cambio. Fuera de Termo no hacen nada.",
+      local: "¿Sin cuenta en ninguno? OpenCode funciona con modelos gratis, también en tu equipo.",
+      localLink: "Ver Modelos locales",
     },
     notifications: {
       title: "Enterate sin estar mirando",

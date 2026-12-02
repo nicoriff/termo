@@ -149,6 +149,10 @@ export const en: Messages = {
   },
   statusBar: {
     aiMode: "AI Mode: {state}",
+    ollamaOff: "Ollama off",
+    ollamaOffHint: "Ollama isn't answering. Click to start it in Local models.",
+    ollamaIdle: "Ollama is running, with no model in memory.",
+    ollamaLoaded: "{model}: {vram} on the graphics card, of {total}",
     daemonDown: "Consoles aren't being kept",
     daemonDownHint:
       "The process that keeps consoles running isn't answering. New consoles open in Termo and close with it. Click to restart it from Preferences.",
@@ -293,6 +297,8 @@ export const en: Messages = {
       clockHint: "The time; the date on hover.",
       daemon: "Persistent consoles",
       daemonHint: "Warns when the process that keeps consoles running isn't answering.",
+      ollama: "Ollama",
+      ollamaHint: "Whether Ollama is running and which local model it has in memory.",
       remote: "Remote connections",
       remoteHint: "Who's connected from another computer on the tailnet.",
     },
@@ -2950,6 +2956,8 @@ export const en: Messages = {
       applying: "Applying…",
       failed: "Couldn't apply the hooks: {error}",
       hint: "They're added to each agent's settings, with a backup copy before the first change. Outside Termo they do nothing.",
+      local: "No account with any of them? OpenCode works with free models, on your own computer too.",
+      localLink: "See Local models",
     },
     notifications: {
       title: "Know without watching",

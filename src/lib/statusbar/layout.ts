@@ -36,6 +36,7 @@ export type StatusItemId =
   | "console.prompt"
   | "system.clock"
   | "system.daemon"
+  | "system.ollama"
   | "system.remote";
 
 export type StatusSide = "left" | "right";
@@ -160,6 +161,7 @@ export const STATUS_ITEMS: StatusItemSpec[] = [
     options: [toggle("seconds", "statusBar.options.seconds", false)],
   },
   { id: "system.daemon", category: "system", label: "statusBar.items.daemon", description: "statusBar.items.daemonHint" },
+  { id: "system.ollama", category: "system", label: "statusBar.items.ollama", description: "statusBar.items.ollamaHint" },
   { id: "system.remote", category: "system", label: "statusBar.items.remote", description: "statusBar.items.remoteHint" },
 ];
 
