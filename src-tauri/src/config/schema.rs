@@ -239,6 +239,21 @@ pub struct AppConfig {
     /// ("codex" → "v20.20.1"): how the frontend tells one that went missing
     /// with a change of Node.js (src/lib/agent-install/missing-agents.ts).
     pub agent_clis_known: std::collections::BTreeMap<String, String>,
+    /// The Ollama Termo talks to for local models: empty is this computer's
+    /// (see local_models/mod.rs). Another one is e.g. a desktop with a big
+    /// graphics card, over Tailscale.
+    pub ollama_host: String,
+    /// The folder Ollama was installed into from Termo, when it was.
+    pub ollama_dir: String,
+    /// The folder the user chose for Ollama's models (empty: Ollama's own
+    /// default, or what's set outside Termo). See local_models/models_dir.rs.
+    pub ollama_models_dir: String,
+    /// The local model "OpenCode · local" opens with, as OpenCode names it
+    /// ("ollama/qwen3:4b-ctx32k").
+    pub local_default_model: String,
+    /// How many agent runs on local models may go at once: one machine's
+    /// memory and graphics card are shared by all of them.
+    pub local_max_concurrent: u32,
     /// The keep-awake button in the title bar (see keep_awake.rs).
     pub keep_awake_button: bool,
     /// The remote access button in the title bar (Tailscale, who's
@@ -387,6 +402,11 @@ impl Default for AppConfig {
             marketplace_source: "official".into(),
             agent_install_dirs: std::collections::BTreeMap::new(),
             agent_clis_known: std::collections::BTreeMap::new(),
+            ollama_host: String::new(),
+            ollama_dir: String::new(),
+            ollama_models_dir: String::new(),
+            local_default_model: String::new(),
+            local_max_concurrent: 1,
             keep_awake_button: true,
             remote_button: true,
             link_browser: None,

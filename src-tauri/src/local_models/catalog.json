@@ -1,0 +1,82 @@
+[
+  {
+    "tag": "granite4:3b",
+    "sizeGb": 2.1,
+    "minMemoryGb": 4,
+    "tier": "small",
+    "description": {
+      "es": "El más liviano: corre en casi cualquier equipo, para tareas cortas.",
+      "en": "The lightest: runs on almost any computer, for short tasks."
+    }
+  },
+  {
+    "tag": "qwen3.5:4b",
+    "sizeGb": 3.3,
+    "minMemoryGb": 6,
+    "tier": "small",
+    "description": {
+      "es": "Chico y capaz de usar herramientas: el punto de partida recomendado.",
+      "en": "Small and able to use tools: the recommended place to start."
+    }
+  },
+  {
+    "tag": "qwen3.5:9b",
+    "sizeGb": 6.6,
+    "minMemoryGb": 10,
+    "tier": "medium",
+    "description": {
+      "es": "Más criterio para tareas de varios pasos, sin pedir una placa grande.",
+      "en": "Better judgment on multi-step tasks without a large graphics card."
+    }
+  },
+  {
+    "tag": "gemma4:12b",
+    "sizeGb": 8.0,
+    "minMemoryGb": 11,
+    "tier": "medium",
+    "description": {
+      "es": "Buen equilibrio para flujos de agente, entiende imágenes.",
+      "en": "A good balance for agent workflows; understands images."
+    }
+  },
+  {
+    "tag": "gpt-oss:20b",
+    "sizeGb": 13.8,
+    "minMemoryGb": 16,
+    "tier": "large",
+    "description": {
+      "es": "Muy bueno usando herramientas; necesita 16 GB de memoria.",
+      "en": "Very good at using tools; needs 16 GB of memory."
+    }
+  },
+  {
+    "tag": "devstral-small-2:24b",
+    "sizeGb": 15.2,
+    "minMemoryGb": 20,
+    "tier": "large",
+    "description": {
+      "es": "Pensado para programar como agente: leer, editar y probar.",
+      "en": "Built for coding as an agent: reading, editing and testing."
+    }
+  },
+  {
+    "tag": "qwen3.8:27b",
+    "sizeGb": 17.7,
+    "minMemoryGb": 28,
+    "tier": "large",
+    "description": {
+      "es": "El más completo de la lista para tareas largas; pide un equipo potente.",
+      "en": "The most capable here for long tasks; needs a powerful computer."
+    }
+  },
+  {
+    "tag": "qwen3-coder:30b",
+    "sizeGb": 18.6,
+    "minMemoryGb": 22,
+    "tier": "large",
+    "description": {
+      "es": "Especializado en código y rápido para su tamaño (usa una parte del modelo por vez).",
+      "en": "Specialised in code and fast for its size (it uses part of the model at a time)."
+    }
+  }
+]

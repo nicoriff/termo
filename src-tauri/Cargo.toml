@@ -28,6 +28,8 @@ uuid = { version = "1", features = ["v4", "serde"] }
 anyhow = "1"
 thiserror = "2"
 dirs = "6"
+# Checking each model file after moving it to another disk (local_models/models_dir.rs).
+sha2 = "0.10"
 base64 = "0.22"
 ureq = { version = "2", features = ["tls"] }
 # Unpacking Starship's release archives (.zip on Windows, .tar.gz elsewhere).
@@ -35,7 +37,7 @@ ureq = { version = "2", features = ["tls"] }
 zip = { version = "4", default-features = false, features = ["deflate-flate2"] }
 flate2 = "1"
 tar = "0.4"
-sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
+sysinfo = { version = "0.39.6", default-features = false, features = ["system", "disk"] }
 tauri-plugin-notification = "2"
 tauri-plugin-clipboard-manager = "2"
 # Native open/save dialogs (importing and exporting agents).

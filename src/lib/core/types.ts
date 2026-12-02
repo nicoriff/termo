@@ -158,6 +158,17 @@ export interface AppConfig {
    * agent. Absent in configs from before Termo could install them. */
   agent_install_dirs?: Record<string, string>;
   agent_clis_known?: Record<string, string>;
+  /** The Ollama Termo uses for local models; empty is this computer's. The
+   * five below are absent in configs from before local models. */
+  ollama_host?: string;
+  /** The folder Ollama was installed into from Termo. */
+  ollama_dir?: string;
+  /** The folder chosen for Ollama's models (empty: Ollama's default). */
+  ollama_models_dir?: string;
+  /** "ollama/<model>": what "OpenCode · local" opens with. */
+  local_default_model?: string;
+  /** Agent runs on local models at once. */
+  local_max_concurrent?: number;
   tabs_fill_width: boolean;
   /** Whether tabs take colors (see theme/theme-paint.ts tabPalette). Absent
    * in configs from before it: "theme". */

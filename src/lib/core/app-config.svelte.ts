@@ -254,6 +254,11 @@ class AppConfigStore {
   editorToolbarPinned = $state(false);
   /** Where an agent's CLI was installed when not npm's own folder, by agent. */
   agentInstallDirs = $state<Record<string, string>>({});
+  ollamaHost = $state("");
+  ollamaDir = $state("");
+  ollamaModelsDir = $state("");
+  localDefaultModel = $state("");
+  localMaxConcurrent = $state(1);
   /** Which Node.js each agent's CLI was last found under (see
    * agent-install/missing-agents.ts). */
   agentClisKnown = $state<Record<string, string>>({});
@@ -410,6 +415,11 @@ class AppConfigStore {
     this.gitEditorBlameMessage = config.git_editor_blame_message ?? true;
     this.editorToolbarPinned = config.editor_toolbar_pinned ?? false;
     this.agentInstallDirs = config.agent_install_dirs ?? {};
+    this.ollamaHost = config.ollama_host ?? "";
+    this.ollamaDir = config.ollama_dir ?? "";
+    this.ollamaModelsDir = config.ollama_models_dir ?? "";
+    this.localDefaultModel = config.local_default_model ?? "";
+    this.localMaxConcurrent = config.local_max_concurrent ?? 1;
     this.agentClisKnown = config.agent_clis_known ?? {};
     this.defaultLayout = config.default_layout;
     this.statusLineWrapped = config.status_line_wrapped;
@@ -639,6 +649,32 @@ class AppConfigStore {
     void this.persist();
   }
 
+  /** Empty: this computer's Ollama. */
+  setOllamaHost(host: string): void {
+    this.ollamaHost = host.trim();
+    void this.persist();
+  }
+
+  setOllamaDir(dir: string): void {
+    this.ollamaDir = dir;
+    void this.persist();
+  }
+
+  setOllamaModelsDir(dir: string): void {
+    this.ollamaModelsDir = dir;
+    void this.persist();
+  }
+
+  setLocalDefaultModel(model: string): void {
+    this.localDefaultModel = model;
+    void this.persist();
+  }
+
+  setLocalMaxConcurrent(count: number): void {
+    this.localMaxConcurrent = Math.max(1, Math.min(8, Math.round(count)));
+    void this.persist();
+  }
+
   setGitEnabled(enabled: boolean): void {
     this.gitEnabled = enabled;
     void this.persist();
@@ -850,6 +886,11 @@ class AppConfigStore {
       git_editor_blame_message: this.gitEditorBlameMessage,
       editor_toolbar_pinned: this.editorToolbarPinned,
       agent_install_dirs: this.agentInstallDirs,
+      ollama_host: this.ollamaHost,
+      ollama_dir: this.ollamaDir,
+      ollama_models_dir: this.ollamaModelsDir,
+      local_default_model: this.localDefaultModel,
+      local_max_concurrent: this.localMaxConcurrent,
       agent_clis_known: this.agentClisKnown,
       default_layout: this.defaultLayout,
       status_line_wrapped: this.statusLineWrapped,

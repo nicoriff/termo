@@ -12,6 +12,7 @@ mod harness;
 mod i18n;
 mod keep_awake;
 mod layouts;
+mod local_models;
 mod tab_groups;
 mod marketplace;
 mod migration;
@@ -213,6 +214,8 @@ pub fn run() {
             // with Modo IA on (see ai_mode.rs).
             // Before anything looks for an agent's CLI.
             marketplace::agent_install::apply(&loaded.agent_install_dirs);
+            local_models::apply(&loaded);
+            local_models::opencode_config::init(app.handle());
             let ai_mode_on = loaded.ai_mode_enabled;
             ai_mode::init(app.handle(), ai_mode_on);
             if loaded.background_agents && ai_mode_on {
@@ -455,6 +458,22 @@ pub fn run() {
             commands::marketplace_commands::agent_cli_install_info,
             commands::marketplace_commands::install_agent_cli,
             commands::marketplace_commands::cancel_agent_cli_install,
+            commands::local_model_commands::local_status,
+            commands::local_model_commands::local_hardware,
+            commands::local_model_commands::local_disks,
+            commands::local_model_commands::local_catalog,
+            commands::local_model_commands::local_models,
+            commands::local_model_commands::local_install_command,
+            commands::local_model_commands::local_install,
+            commands::local_model_commands::local_cancel_install,
+            commands::local_model_commands::local_start,
+            commands::local_model_commands::local_pull,
+            commands::local_model_commands::local_cancel_pull,
+            commands::local_model_commands::local_delete,
+            commands::local_model_commands::local_set_context,
+            commands::local_model_commands::local_set_models_dir,
+            commands::local_model_commands::local_cancel_move,
+            commands::local_model_commands::local_default_models_dir,
             commands::marketplace_commands::node_version,
             commands::marketplace_commands::list_catalog,
             commands::marketplace_commands::install_item,

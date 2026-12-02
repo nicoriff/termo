@@ -23,6 +23,7 @@ pub fn save_config(
 ) -> Result<(), String> {
     store::save(&app, &config).map_err(|err| err.to_string())?;
     crate::marketplace::agent_install::apply(&config.agent_install_dirs);
+    crate::local_models::apply(&config);
     // Modo IA switched in Preferences: the agents and their server follow at once.
     crate::agents::console_orchestration::configure(&config);
     crate::agents::console_kanban::configure(&config);

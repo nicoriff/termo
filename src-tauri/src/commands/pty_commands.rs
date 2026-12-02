@@ -136,6 +136,7 @@ fn prepare_console(
         if let Ok(dir) = agent_hooks::events_dir(app) {
             env.push(("TERMO_EVENTS_DIR", dir.to_string_lossy().into_owned()));
         }
+        env.extend(crate::local_models::console_env());
         drop(preparing);
         return Ok((spec(path, args, env, None), extras.token));
     }
@@ -169,6 +170,7 @@ fn prepare_console(
     if let Ok(dir) = agent_hooks::events_dir(app) {
         env.push(("TERMO_EVENTS_DIR", dir.to_string_lossy().into_owned()));
     }
+    env.extend(crate::local_models::console_env());
     let mut zsh_lines: Vec<String> = Vec::new();
     if config.zsh_menu_complete {
         zsh_lines.extend(zsh_init::MENU_COMPLETE_LINES.iter().map(|line| line.to_string()));
