@@ -25,6 +25,7 @@ class MissingAgents {
         gemini: !!status.geminiCli,
         copilot: !!status.copilotCli,
         grok: !!status.grokCli,
+        opencode: !!status.opencodeCli,
       };
       const check = checkMissingAgents(appConfigStore.agentClisKnown, installed, node);
       if (!sameKnown(check.known, appConfigStore.agentClisKnown)) appConfigStore.setAgentClisKnown(check.known);

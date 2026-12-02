@@ -39,7 +39,7 @@ class NewTabOptions {
     marketplaceStatus()
       .then(
         (status) =>
-          (this.agentClis = { claude: !!status.claudeCli, codex: !!status.codexCli, gemini: !!status.geminiCli, copilot: !!status.copilotCli, grok: !!status.grokCli }),
+          (this.agentClis = { claude: !!status.claudeCli, codex: !!status.codexCli, gemini: !!status.geminiCli, copilot: !!status.copilotCli, grok: !!status.grokCli, opencode: !!status.opencodeCli }),
       )
       .catch(() => {});
   }

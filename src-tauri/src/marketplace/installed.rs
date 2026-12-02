@@ -32,7 +32,28 @@ pub fn config_file(target: AgentTarget) -> Option<PathBuf> {
         AgentTarget::Copilot => crate::agents::spec::copilot_home(&home).join("mcp-config.json"),
         // Its `[mcp_servers.*]` tables, as in Codex's.
         AgentTarget::Grok => home.join(".grok").join("config.toml"),
+        // Its `mcp` object. Under XDG's config folder on every system,
+        // Windows included (`opencode debug paths`).
+        AgentTarget::OpenCode => opencode_config_dir(&home).join("opencode.json"),
     })
+}
+
+/// OpenCode's global config folder: `$XDG_CONFIG_HOME/opencode`, or
+/// `~/.config/opencode`.
+pub fn opencode_config_dir(home: &Path) -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .unwrap_or_else(|| home.join(".config"))
+        .join("opencode")
+}
+
+/// The server names under OpenCode's `mcp` key.
+pub fn opencode_names(text: &str) -> HashSet<String> {
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|value| value.get("mcp").and_then(Value::as_object).map(|servers| servers.keys().cloned().collect()))
+        .unwrap_or_default()
 }
 
 /// The server names under `mcpServers` in a JSON settings file.
@@ -70,6 +91,7 @@ pub fn names(target: AgentTarget) -> HashSet<String> {
     };
     match target {
         AgentTarget::Codex | AgentTarget::Grok => toml_names(&text),
+        AgentTarget::OpenCode => opencode_names(&text),
         _ => json_names(&text),
     }
 }
@@ -82,8 +104,14 @@ pub struct Installed {
 
 impl Installed {
     pub fn read(owners: &Path) -> Self {
-        let targets =
-            [AgentTarget::Claude, AgentTarget::Codex, AgentTarget::Gemini, AgentTarget::Copilot, AgentTarget::Grok];
+        let targets = [
+            AgentTarget::Claude,
+            AgentTarget::Codex,
+            AgentTarget::Gemini,
+            AgentTarget::Copilot,
+            AgentTarget::Grok,
+            AgentTarget::OpenCode,
+        ];
         Installed {
             by_target: targets.into_iter().map(|target| (target, names(target))).collect(),
             owners: Owners::load(owners),

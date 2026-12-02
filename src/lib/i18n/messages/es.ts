@@ -75,6 +75,7 @@ export const es = {
     restore: "Restaurar pestaña",
     loadingShells: "Cargando...",
     notInstalled: "no instalado",
+    opencodeLocal: "OpenCode · local ({model})",
   },
   tabGroups: {
     title: "Grupos de pestañas",
@@ -582,6 +583,7 @@ export const es = {
       gemini: "Falta un paso: abrí Gemini CLI y corré /mcp auth {name} para iniciar sesión.",
       copilot: "Falta un paso: abrí Copilot CLI; te va a pedir iniciar sesión en «{name}» la primera vez que lo use.",
       grok: "Falta un paso: abrí Grok, escribí /mcps e iniciá sesión en «{name}».",
+      opencode: "Falta un paso: en una consola, corré opencode mcp auth {name} para iniciar sesión.",
     },
     title: "Extensiones",
     open: "Extensiones...",
@@ -603,6 +605,7 @@ export const es = {
       gemini: "Gemini CLI",
       copilot: "Copilot CLI",
       grok: "Grok",
+      opencode: "OpenCode",
     },
     filterInstalled: "Instalados",
     filterSkills: "Con skills",
@@ -741,6 +744,13 @@ export const es = {
       goodHint: "Entra en la memoria de tu placa de video.",
       slowHint: "Entra en la memoria del equipo pero no en la de video: corre en el procesador, más lento.",
       noHint: "Necesita más memoria de la que tiene este equipo.",
+    },
+    agent: {
+      title: "El agente: OpenCode",
+      missing: "OpenCode no está instalado. Es el agente que usa estos modelos: lee tu proyecto, edita archivos y corre comandos.",
+      ready: "Listo: el menú de nueva pestaña tiene «OpenCode · local», con {model}.",
+      noModel: "OpenCode está instalado. Descargá un modelo para usarlo en local.",
+      hint: "En una pestaña de OpenCode, /models lista también los modelos locales preparados para agentes.",
     },
     advanced: {
       title: "Avanzado",
@@ -3049,6 +3059,7 @@ export const es = {
       newGemini: "Nueva pestaña de Gemini CLI",
       newCopilot: "Nueva pestaña de Copilot CLI",
       newGrok: "Nueva pestaña de Grok",
+      newOpencode: "Nueva pestaña de OpenCode",
       favoriteTab: "Agregar la pestaña actual a favoritos",
       toggleExplorer: "Explorador de archivos",
       toggleGit: "Panel de Git",
@@ -3532,6 +3543,8 @@ export const es = {
       grokAgentsHint:
         "Grok no acepta un servidor MCP para una sola sesión, así que sus pestañas no reciben tus agentes por sí solas como las de los otros. Para usarlos desde Grok, activá «También en consolas abiertas fuera de Termo» en Preferencias → Agentes y abrí una pestaña nueva.",
       grokStatusBarHint: "Con los hooks instalados, Grok informa el contexto de cada consola: no hace falta nada más. El uso del plan no lo informa.",
+      opencodeStatusBarHint:
+        "El plugin de Termo informa el estado de cada consola (trabajando, esperándote, listo). OpenCode no informa a Termo el contexto ni el uso del plan. Para usarlo con modelos de tu equipo, mirá Modelos locales.",
       soundNames: {
         none: "Ninguno",
         chime: "Campanita",

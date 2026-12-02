@@ -37,6 +37,9 @@
     type PullProgress,
   } from "$lib/core/local-models-client";
   import { isLinux } from "$lib/core/platform";
+  import { marketplaceStatus } from "$lib/core/marketplace-client";
+  import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
+  import AgentInstallDialog from "$lib/agent-install/AgentInstallDialog.svelte";
   import { i18n, t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import InstallLocationPicker from "$lib/local-models/InstallLocationPicker.svelte";
   import {
@@ -93,6 +96,24 @@
 
   let hostDraft = $state(appConfigStore.ollamaHost);
 
+  // OpenCode, the agent that uses the models: null when not installed,
+  // undefined until checked.
+  let opencodePath = $state<string | null | undefined>(undefined);
+  let installingOpencode = $state(false);
+
+  async function findOpencode(): Promise<void> {
+    opencodePath = await marketplaceStatus()
+      .then((found) => found.opencodeCli)
+      .catch(() => undefined);
+  }
+
+  function opencodeInstallClosed(installed: boolean): void {
+    installingOpencode = false;
+    if (!installed) return;
+    void findOpencode();
+    newTabOptions.refresh();
+  }
+
   const locale = $derived(i18n.locale);
   const bytes = (value: number) => formatBytes(value, locale);
   const suggestion = $derived(hardware ? suggested(catalog, hardware) : null);
@@ -126,6 +147,7 @@
 
   onMount(() => {
     void load();
+    void findOpencode();
     const stops = [
       onInstallProgress((progress) => (installProgress = progress)),
       onPullProgress((progress) => (pulls = { ...pulls, [progress.model]: progress })),
@@ -582,6 +604,29 @@
 {#if error}
   <p class="error">{error}</p>
 {/if}
+
+<section>
+  <h3>{t("localModels.agent.title")}</h3>
+  {#if opencodePath === null}
+    <div class="row">
+      <span>{t("localModels.agent.missing")}</span>
+      <button class="action-btn primary" onclick={() => (installingOpencode = true)}>{t("agentInstall.install")}</button>
+    </div>
+  {:else if opencodePath}
+    <div class="state">
+      <span class="dot ok"></span>
+      <span>
+        {defaultModel
+          ? t("localModels.agent.ready", { model: defaultModel.replace(/-ctx\d+k$/, "") })
+          : t("localModels.agent.noModel")}
+      </span>
+    </div>
+  {/if}
+  <p class="setting-hint">{t("localModels.agent.hint")}</p>
+  {#if installingOpencode}
+    <AgentInstallDialog tool="opencode" onclose={opencodeInstallClosed} />
+  {/if}
+</section>
 
 <section>
   <h3>{t("localModels.advanced.title")}</h3>

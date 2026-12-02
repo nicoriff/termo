@@ -10,6 +10,7 @@ pub struct AgentHooksStatus {
     gemini: bool,
     copilot: bool,
     grok: bool,
+    opencode: bool,
 }
 
 #[tauri::command]
@@ -20,6 +21,7 @@ pub fn agent_hooks_status() -> AgentHooksStatus {
         gemini: agent_hooks::is_installed(AgentTool::Gemini),
         copilot: agent_hooks::is_installed(AgentTool::Copilot),
         grok: agent_hooks::is_installed(AgentTool::Grok),
+        opencode: agent_hooks::is_installed(AgentTool::OpenCode),
     }
 }
 

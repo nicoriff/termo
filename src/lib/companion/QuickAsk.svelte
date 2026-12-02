@@ -6,7 +6,7 @@
   import { t } from "$lib/i18n/i18n.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import { appConfigStore } from "$lib/core/app-config.svelte";
-  import { companionLastExchange } from "$lib/core/companion-client";
+  import { companionLastExchange, isCompanionTool } from "$lib/core/companion-client";
   import { collectSessions } from "$lib/layout/split-tree";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { aiStatusStore } from "$lib/ai-mode/ai-status-store.svelte";
@@ -36,7 +36,9 @@
   });
 
   /** The agent in the console, as Modo IA sees it when the dialog opens. */
-  const running = tabId ? (aiStatusStore.byId[tabId]?.tool ?? null) : null;
+  const inConsole = tabId ? (aiStatusStore.byId[tabId]?.tool ?? null) : null;
+  /** Only an agent Companion knows can answer it. */
+  const running = inConsole && isCompanionTool(inConsole) ? inConsole : null;
 
   /** Whose CLI answers: the one picked in Preferences when it's installed,
    * else the agent running in this console. Null when there's none. */

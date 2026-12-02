@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type AgentTool = "claude" | "codex" | "gemini" | "copilot" | "grok";
+export type AgentTool = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
 
 export interface AgentHooksStatus {
   claude: boolean;
@@ -8,6 +8,7 @@ export interface AgentHooksStatus {
   gemini: boolean;
   copilot: boolean;
   grok: boolean;
+  opencode: boolean;
 }
 
 export function getAgentHooksStatus(): Promise<AgentHooksStatus> {

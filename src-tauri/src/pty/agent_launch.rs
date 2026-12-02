@@ -31,14 +31,20 @@ fn target(tool: &str) -> Option<AgentTarget> {
         "gemini" => AgentTarget::Gemini,
         "copilot" => AgentTarget::Copilot,
         "grok" => AgentTarget::Grok,
+        "opencode" => AgentTarget::OpenCode,
         _ => return None,
     })
 }
 
 /// The arguments go on a command line some shell reads (cmd.exe, sh), so
-/// only plain words: subcommands, flags and session ids.
+/// only plain words: subcommands, flags, session ids and model names
+/// (`ollama/qwen3:4b`: `/` and `:` mean nothing to cmd.exe, sh or
+/// PowerShell in the middle of a word).
 fn is_plain_word(arg: &str) -> bool {
-    !arg.is_empty() && arg.len() <= 200 && arg.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    !arg.is_empty()
+        && arg.len() <= 200
+        && !arg.starts_with('/')
+        && arg.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | ':'))
 }
 
 #[cfg(not(windows))]
@@ -115,7 +121,10 @@ mod tests {
     fn only_plain_words_follow_the_command() {
         assert!(is_plain_word("--resume"));
         assert!(is_plain_word("0b739325-ae54-4319-9ffa-8ff83f70114e"));
-        for bad in ["", "a b", "x&calc", "$(id)", "a;b", "a|b", "'q'", "%PATH%"] {
+        // OpenCode's model names ("OpenCode · local").
+        assert!(is_plain_word("ollama/qwen3:4b-ctx32k"));
+        // A leading slash is a switch to cmd.exe.
+        for bad in ["", "a b", "x&calc", "$(id)", "a;b", "a|b", "'q'", "%PATH%", "/c", "a\\b"] {
             assert!(!is_plain_word(bad), "{bad:?}");
         }
         let launch = AgentLaunch { tool: "claude".into(), args: vec!["x&calc".into()] };

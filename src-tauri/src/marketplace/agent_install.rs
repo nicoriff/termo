@@ -33,6 +33,8 @@ pub fn package(target: AgentTarget) -> &'static str {
         AgentTarget::Gemini => "@google/gemini-cli",
         AgentTarget::Copilot => "@github/copilot",
         AgentTarget::Grok => "@xai-official/grok",
+        // Unscoped: the name its own install guide gives.
+        AgentTarget::OpenCode => "opencode-ai",
     }
 }
 
@@ -241,11 +243,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_agent_has_a_scoped_package() {
-        for target in [AgentTarget::Claude, AgentTarget::Codex, AgentTarget::Gemini, AgentTarget::Copilot, AgentTarget::Grok] {
+    fn every_agent_has_a_package() {
+        for target in [
+            AgentTarget::Claude,
+            AgentTarget::Codex,
+            AgentTarget::Gemini,
+            AgentTarget::Copilot,
+            AgentTarget::Grok,
+            AgentTarget::OpenCode,
+        ] {
             let name = package(target);
-            assert!(name.starts_with('@') && agent_cli::is_valid_component_name(name), "{name}");
+            assert!(agent_cli::is_valid_component_name(name), "{name}");
         }
+        // The vendors' own scopes, where they publish under one.
+        assert!(package(AgentTarget::Claude).starts_with("@anthropic-ai/"));
     }
 
     #[test]

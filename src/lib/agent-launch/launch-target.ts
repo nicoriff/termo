@@ -5,7 +5,12 @@ import type { ToolId } from "$lib/ai-mode/pattern-table";
  * own (PowerShell, CMD…) opened right in that folder. Or nothing at all: a
  * form's folder field (see FolderField) just takes the folder picked. */
 export type LaunchTarget =
-  | { kind: "agent"; tool: ToolId }
+  | {
+      kind: "agent";
+      tool: ToolId;
+      /** What follows its command: "OpenCode · local" passes its model. */
+      args?: string[];
+    }
   | {
       kind: "folder";
       /** What the field holds now, offered first. */

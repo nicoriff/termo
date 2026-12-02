@@ -8,6 +8,7 @@ export const TOOL_DISPLAY_NAMES: Record<ToolId, string> = {
   gemini: "Gemini CLI",
   copilot: "Copilot CLI",
   grok: "Grok",
+  opencode: "OpenCode",
 };
 
 /** Which agents report their plan's usage: Claude Code through its status
@@ -19,4 +20,5 @@ export const REPORTS_PLAN_USAGE: Record<ToolId, boolean> = {
   gemini: false,
   copilot: false,
   grok: false,
+  opencode: false,
 };

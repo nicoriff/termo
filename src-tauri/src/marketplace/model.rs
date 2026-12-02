@@ -28,6 +28,7 @@ pub enum AgentTarget {
     Gemini,
     Copilot,
     Grok,
+    OpenCode,
 }
 
 impl AgentTarget {
@@ -38,6 +39,7 @@ impl AgentTarget {
             AgentTarget::Gemini => "gemini",
             AgentTarget::Copilot => "copilot",
             AgentTarget::Grok => "grok",
+            AgentTarget::OpenCode => "opencode",
         }
     }
 }
@@ -49,13 +51,14 @@ pub fn targets_for(class: ComponentClass) -> Vec<AgentTarget> {
     match class {
         ComponentClass::Plugin => vec![AgentTarget::Claude],
         ComponentClass::Skill => vec![AgentTarget::Claude, AgentTarget::Codex],
-        // An MCP server goes into Gemini CLI's, Copilot CLI's and Grok's settings too.
+        // An MCP server goes into Gemini CLI's, Copilot CLI's, Grok's and OpenCode's settings too.
         ComponentClass::Mcp => vec![
             AgentTarget::Claude,
             AgentTarget::Codex,
             AgentTarget::Gemini,
             AgentTarget::Copilot,
             AgentTarget::Grok,
+            AgentTarget::OpenCode,
         ],
     }
 }
@@ -162,6 +165,7 @@ pub struct MarketplaceStatus {
     pub gemini_cli: Option<String>,
     pub copilot_cli: Option<String>,
     pub grok_cli: Option<String>,
+    pub opencode_cli: Option<String>,
 }
 
 #[cfg(test)]

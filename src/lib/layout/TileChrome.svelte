@@ -126,10 +126,17 @@
   const AGENTS = TOOL_IDS;
 
   /** Asks where to run it first, in this tile rather than the focused one. */
-  function pickAgent(tool: ToolId) {
+  function pickAgent(tool: ToolId, args?: string[]) {
     closeShellPicker();
-    requestAgentLaunch(tool, tile.id);
+    requestAgentLaunch(tool, tile.id, args);
   }
+
+  /** OpenCode on the local model chosen in Preferences → Local models, when
+   * there's one: "ollama/qwen3:4b-ctx32k" shows as "qwen3:4b". */
+  const localModel = $derived(appConfigStore.localDefaultModel);
+  const localModelName = $derived(
+    localModel.replace(/^ollama\//, "").replace(/-ctx\d+k$/, ""),
+  );
 
   function closeShellPicker() {
     shellPickerOpen = false;
@@ -1150,6 +1157,17 @@
               <span class="shell-picker-note">{t("tabs.notInstalled")}</span>
             {/if}
           </button>
+          {#if tool === "opencode" && installed && localModel}
+            <button
+              class="shell-picker-item"
+              role="menuitem"
+              onmouseenter={() => (submenu = null)}
+              onclick={() => pickAgent("opencode", ["--model", localModel])}
+            >
+              <ConsoleIcon kind="opencode" />
+              <span class="shell-picker-label">{t("tabs.opencodeLocal", { model: localModelName })}</span>
+            </button>
+          {/if}
         {/each}
         {#if recentSessions.length > 0 || favoriteSessions.length > 0 || backgroundConsoles.length > 0 || newTabOptions.tailscale || newTabOptions.zellij}
           <div class="shell-picker-divider"></div>

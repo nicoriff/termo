@@ -32,6 +32,7 @@
     gemini: "marketplace.signIn.gemini",
     copilot: "marketplace.signIn.copilot",
     grok: "marketplace.signIn.grok",
+    opencode: "marketplace.signIn.opencode",
   };
   let showTools = $state(false);
 
@@ -70,6 +71,7 @@
       catalogStore.status?.geminiCli ? "gemini" : null,
       catalogStore.status?.copilotCli ? "copilot" : null,
       catalogStore.status?.grokCli ? "grok" : null,
+      catalogStore.status?.opencodeCli ? "opencode" : null,
     ].filter((value): value is AgentTarget => value !== null),
   );
   const commandPreview = $derived(
@@ -118,6 +120,7 @@
     gemini: "marketplace.targets.gemini",
     copilot: "marketplace.targets.copilot",
     grok: "marketplace.targets.grok",
+    opencode: "marketplace.targets.opencode",
   };
 
   /** Where the code actually comes from — the single most important thing to

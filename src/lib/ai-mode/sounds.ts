@@ -52,6 +52,7 @@ export const DEFAULT_SOUNDS: Record<ToolId, Record<SoundEvent, SoundChoice>> = {
   gemini: { awaiting: "doorbell", finished: "harp" },
   copilot: { awaiting: "knock", finished: "success" },
   grok: { awaiting: "blip", finished: "bell" },
+  opencode: { awaiting: "sonar", finished: "kalimba" },
 };
 
 export function isSoundChoice(value: string): value is SoundChoice {

@@ -56,6 +56,8 @@ pub async fn marketplace_status() -> MarketplaceStatus {
             .map(|path| path.to_string_lossy().into_owned()),
         grok_cli: agent_cli::locate(AgentTarget::Grok, None)
             .map(|path| path.to_string_lossy().into_owned()),
+        opencode_cli: agent_cli::locate(AgentTarget::OpenCode, None)
+            .map(|path| path.to_string_lossy().into_owned()),
     }
 }
 

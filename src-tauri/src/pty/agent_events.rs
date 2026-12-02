@@ -75,7 +75,7 @@ pub fn parse_line(line: &str) -> Option<AgentUpdate> {
     let optional = |value: Option<&str>| value.filter(|text| !text.is_empty()).map(str::to_owned);
     let agent_session_id = optional(parts.next());
     let agent_cwd = optional(parts.next());
-    if !matches!(tool, "claude" | "codex" | "gemini" | "copilot" | "grok") {
+    if !matches!(tool, "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode") {
         return None;
     }
     let status = match event {

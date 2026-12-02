@@ -28,6 +28,7 @@ export type ShortcutAction =
   | "newGemini"
   | "newCopilot"
   | "newGrok"
+  | "newOpencode"
   | "favoriteTab"
   | "toggleExplorer"
   | "toggleGit"
@@ -62,6 +63,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   "newGemini",
   "newCopilot",
   "newGrok",
+  "newOpencode",
   "favoriteTab",
   "toggleExplorer",
   "toggleGit",
@@ -99,6 +101,7 @@ export const SHORTCUT_LABEL_KEYS: Record<ShortcutAction, MessageKey> = {
   newGemini: "shortcuts.labels.newGemini",
   newCopilot: "shortcuts.labels.newCopilot",
   newGrok: "shortcuts.labels.newGrok",
+  newOpencode: "shortcuts.labels.newOpencode",
   favoriteTab: "shortcuts.labels.favoriteTab",
   toggleExplorer: "shortcuts.labels.toggleExplorer",
   toggleGit: "shortcuts.labels.toggleGit",
@@ -287,6 +290,9 @@ const DEFAULT_KEYBINDINGS: Record<ShortcutAction, { mac: string; other: string }
   newCopilot: { mac: "meta+shift+o", other: "ctrl+shift+o" },
   // K, the letter Grok ends in: G is the agents panel.
   newGrok: { mac: "meta+shift+k", other: "ctrl+shift+k" },
+  // A function key: Ctrl+Shift has no letter left (Z is redo, I the dev
+  // tools in debug builds).
+  newOpencode: { mac: "meta+shift+f2", other: "ctrl+shift+f2" },
   // F for favorite: adds the focused tab's conversation, or edits it.
   favoriteTab: { mac: "meta+shift+f", other: "ctrl+shift+f" },
   // Not plain Ctrl+B: the shell uses it to move the cursor back.
@@ -402,7 +408,7 @@ export const SHORTCUT_GROUPS: { id: string; titleKey: MessageKey; actions: Short
   {
     id: "agents",
     titleKey: "preferences.shortcuts.groups.agents",
-    actions: ["newClaude", "newCodex", "newGemini", "newCopilot", "newGrok"],
+    actions: ["newClaude", "newCodex", "newGemini", "newCopilot", "newGrok", "newOpencode"],
   },
   {
     id: "panels",

@@ -54,6 +54,14 @@ export interface Coverage {
 
 export type CompanionTool = "claude" | "codex" | "gemini" | "copilot" | "grok";
 
+const COMPANION_TOOLS: readonly string[] = ["claude", "codex", "gemini", "copilot", "grok"];
+
+/** Whether Companion reads this agent's sessions (and it can answer quick
+ * questions): not every agent a console can run. */
+export function isCompanionTool(tool: string): tool is CompanionTool {
+  return COMPANION_TOOLS.includes(tool);
+}
+
 /** An MCP server a session had connected: what having it there put in every
  * request, and whether it was ever called. */
 export interface ServerUse {

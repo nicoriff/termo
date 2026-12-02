@@ -36,15 +36,17 @@
     copilot: "#8957e5",
     // Black and white, like its mark: whatever the text is.
     grok: "currentColor",
+    opencode: "#f4a261",
   };
-  /** Where each agent sits around Termo, in percent of the diagram: the five
-   * points of a pentagon, its tip up. */
+  /** Where each agent sits around Termo, in percent of the diagram: the six
+   * points of a hexagon, flat side up. */
   const SPOTS: Record<ToolId, { x: number; y: number }> = {
-    claude: { x: 14, y: 38 },
-    codex: { x: 86, y: 38 },
-    gemini: { x: 27, y: 86 },
-    copilot: { x: 73, y: 86 },
-    grok: { x: 50, y: 11 },
+    grok: { x: 30, y: 12 },
+    opencode: { x: 70, y: 12 },
+    claude: { x: 10, y: 50 },
+    codex: { x: 90, y: 50 },
+    gemini: { x: 30, y: 88 },
+    copilot: { x: 70, y: 88 },
   };
   /** What a hook reports, in the order a turn goes through them. */
   const REPORTS = ["running", "awaiting", "finished"] as const;

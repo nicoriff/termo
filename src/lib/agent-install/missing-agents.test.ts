@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ToolId } from "../ai-mode/pattern-table";
 import { checkMissingAgents, forgetAgents, sameKnown } from "./missing-agents";
 
-const NONE: Record<ToolId, boolean> = { claude: false, codex: false, gemini: false, copilot: false, grok: false };
+const NONE: Record<ToolId, boolean> = { claude: false, codex: false, gemini: false, copilot: false, grok: false, opencode: false };
 
 describe("agents that went missing", () => {
   it("remembers each one found, under the Node.js it was found with", () => {

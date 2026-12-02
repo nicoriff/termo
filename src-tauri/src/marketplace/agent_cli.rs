@@ -43,6 +43,7 @@ pub fn require(target: AgentTarget, override_path: Option<&str>) -> Result<PathB
         AgentTarget::Gemini => tr(Msg::GeminiCliNotFound),
         AgentTarget::Copilot => tr(Msg::CopilotCliNotFound),
         AgentTarget::Grok => tr(Msg::GrokCliNotFound),
+        AgentTarget::OpenCode => tr(Msg::OpenCodeCliNotFound),
     })
 }
 

@@ -34,6 +34,7 @@ const NEW_AGENT_SHORTCUTS: Record<ToolId, ShortcutAction> = {
   gemini: "newGemini",
   copilot: "newCopilot",
   grok: "newGrok",
+  opencode: "newOpencode",
 };
 
 /** themeStore's setters never persist on their own — the Preferences sections

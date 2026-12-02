@@ -10,6 +10,10 @@ describe("resumeCommand", () => {
     expect(resumeCommand("gemini", UUID)).toBe(`gemini --resume ${UUID}`);
     expect(resumeCommand("copilot", UUID)).toBe(`copilot --resume ${UUID}`);
     expect(resumeCommand("grok", UUID)).toBe(`grok --resume ${UUID}`);
+    // OpenCode's own ids, as `opencode session list` shows them.
+    expect(resumeCommand("opencode", "ses_dcb731996ffeeqCs4CyA5iE7oz")).toBe(
+      "opencode --session ses_dcb731996ffeeqCs4CyA5iE7oz",
+    );
   });
 
   it("accepts Codex session names", () => {

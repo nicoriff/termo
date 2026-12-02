@@ -133,7 +133,7 @@
     close();
     if (target.kind === "folder") {
       if (cwd) target.onPick(cwd);
-    } else if (target.kind === "agent") void launchAgent(target.tool, tileId, cwd);
+    } else if (target.kind === "agent") void launchAgent(target.tool, tileId, cwd, target.args);
     else workspaceStore.addTab(tileId, target.path, target.args, target.name, cwd);
   }
 

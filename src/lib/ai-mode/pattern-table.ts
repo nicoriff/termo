@@ -4,10 +4,10 @@
  * below): add/adjust regexes, don't touch classifier.ts.
  */
 
-export type ToolId = "claude" | "codex" | "gemini" | "copilot" | "grok";
+export type ToolId = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
 
 /** Every agent CLI Termo knows, in the order they're listed everywhere. */
-export const TOOL_IDS: readonly ToolId[] = ["claude", "codex", "gemini", "copilot", "grok"];
+export const TOOL_IDS: readonly ToolId[] = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
 
 export interface ToolPatternSet {
   tool: ToolId;
@@ -49,6 +49,23 @@ export const TOOL_PATTERNS: ToolPatternSet[] = [
     // A numbered choice list with a selection marker, e.g. "❯ 1." then "2.".
     awaiting: [/❯\s*1\./],
     error: [/API Error/],
+  },
+  // Before Codex: its identity is any "codex" on screen, and OpenCode's
+  // footer can name a model like gpt-5-codex. The first match wins.
+  {
+    tool: "opencode",
+    // From OpenCode's interface (1.19), not yet tuned against screen
+    // captures of every state; its Termo plugin (see agent_hooks.rs) is the
+    // precise source and this only fills in without it.
+    confidence: "low",
+    // npm's wrapper runs the platform binary, named opencode too.
+    processPathHints: ["opencode"],
+    // Its version in the footer, and its free models' provider.
+    identity: [/\bopencode\s+v?\d+\.\d+\.\d+/i, /\bOpenCode Zen\b/],
+    running: [/esc (to )?interrupt/i],
+    // A tool call waiting for approval.
+    awaiting: [/Permission required/i, /\bAllow once\b/i],
+    error: [/\bError:/],
   },
   {
     tool: "codex",

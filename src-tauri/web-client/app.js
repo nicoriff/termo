@@ -503,7 +503,7 @@ function label(session) {
   return folder || programName(session);
 }
 
-const AGENTS = ["claude", "codex", "gemini", "copilot", "grok"];
+const AGENTS = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
 
 /** What kind of console it is, as the desktop's tabs tell it
  * (src/lib/terminal/tab-title.ts): the agent running in it, else its
@@ -538,6 +538,9 @@ const CONSOLE_ICONS = {
   grok:
     '<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="4.6"/>' +
     '<line x1="2.4" y1="13.6" x2="13.6" y2="2.4"/></g>',
+  opencode:
+    '<g fill="none" stroke="#f4a261" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M5.2 3L2 8l3.2 5"/><path d="M10.8 3L14 8l-3.2 5"/><line x1="8" y1="5.2" x2="8" y2="10.8"/></g>',
   powershell: `<rect x="1" y="2" width="14" height="12" rx="2" fill="#2671be"/>${PROMPT("#fff")}`,
   cmd:
     '<rect x="1" y="2" width="14" height="12" rx="2" fill="#2b2b2b" stroke="#8a8a8a" stroke-width="1"/>' +

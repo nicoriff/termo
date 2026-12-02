@@ -30,6 +30,8 @@ const EMPTY_SHORTCUTS: ShortcutsConfig = {
   new_copilot_other: null,
   new_grok_mac: null,
   new_grok_other: null,
+  new_opencode_mac: null,
+  new_opencode_other: null,
   favorite_tab_mac: null,
   favorite_tab_other: null,
   new_window_mac: null,
@@ -90,6 +92,7 @@ const SHORTCUT_FIELDS: Record<ShortcutAction, { mac: keyof ShortcutsConfig; othe
   newGemini: { mac: "new_gemini_mac", other: "new_gemini_other" },
   newCopilot: { mac: "new_copilot_mac", other: "new_copilot_other" },
   newGrok: { mac: "new_grok_mac", other: "new_grok_other" },
+  newOpencode: { mac: "new_opencode_mac", other: "new_opencode_other" },
   favoriteTab: { mac: "favorite_tab_mac", other: "favorite_tab_other" },
   newWindow: { mac: "new_window_mac", other: "new_window_other" },
   toggleExplorer: { mac: "toggle_explorer_mac", other: "toggle_explorer_other" },
@@ -169,6 +172,7 @@ class AppConfigStore {
     gemini: true,
     copilot: true,
     grok: true,
+    opencode: true,
   });
   /** Per agent, so each can be told apart by ear. */
   aiSounds = $state<Record<ToolId, Record<SoundEvent, SoundChoice>>>(structuredClone(DEFAULT_SOUNDS));
@@ -339,6 +343,7 @@ class AppConfigStore {
       gemini: config.ai_sound_gemini_enabled ?? true,
       copilot: config.ai_sound_copilot_enabled ?? true,
       grok: config.ai_sound_grok_enabled ?? true,
+      opencode: config.ai_sound_opencode_enabled ?? true,
     };
     const sound = (value: string, fallback: SoundChoice) => (isSoundChoice(value) ? value : fallback);
     this.aiSounds = {
@@ -361,6 +366,10 @@ class AppConfigStore {
       grok: {
         awaiting: sound(config.ai_sound_grok_awaiting ?? "", DEFAULT_SOUNDS.grok.awaiting),
         finished: sound(config.ai_sound_grok_finished ?? "", DEFAULT_SOUNDS.grok.finished),
+      },
+      opencode: {
+        awaiting: sound(config.ai_sound_opencode_awaiting ?? "", DEFAULT_SOUNDS.opencode.awaiting),
+        finished: sound(config.ai_sound_opencode_finished ?? "", DEFAULT_SOUNDS.opencode.finished),
       },
     };
     this.aiSoundVolume = config.ai_sound_volume;
@@ -830,6 +839,7 @@ class AppConfigStore {
       ai_sound_gemini_enabled: this.aiSoundsEnabled.gemini,
       ai_sound_copilot_enabled: this.aiSoundsEnabled.copilot,
       ai_sound_grok_enabled: this.aiSoundsEnabled.grok,
+      ai_sound_opencode_enabled: this.aiSoundsEnabled.opencode,
       ai_sound_claude_awaiting: this.aiSounds.claude.awaiting,
       ai_sound_claude_finished: this.aiSounds.claude.finished,
       ai_sound_codex_awaiting: this.aiSounds.codex.awaiting,
@@ -840,6 +850,8 @@ class AppConfigStore {
       ai_sound_copilot_finished: this.aiSounds.copilot.finished,
       ai_sound_grok_awaiting: this.aiSounds.grok.awaiting,
       ai_sound_grok_finished: this.aiSounds.grok.finished,
+      ai_sound_opencode_awaiting: this.aiSounds.opencode.awaiting,
+      ai_sound_opencode_finished: this.aiSounds.opencode.finished,
       ai_sound_volume: this.aiSoundVolume,
       ai_dock_badge: this.aiDockBadge,
       agents_in_activity_bar: this.agentsInActivityBar,

@@ -775,6 +775,16 @@ pub fn launch_extras(tool: &str, root: &Path, global: bool) -> Extras {
             write(format!("copilot-{short}.json"), copilot_config(&url, &bearer))
                 .map(|path| vec!["--additional-mcp-config".into(), format!("@{}", path.to_string_lossy())])
         }
+        // Through the environment: OpenCode merges OPENCODE_CONFIG_CONTENT
+        // into its config (beside OPENCODE_CONFIG, the local models'), so
+        // the token is in no file and on no command line.
+        "opencode" => {
+            let config = json!({ "mcp": { SERVER: {
+                "type": "remote", "url": url, "headers": { "Authorization": bearer }, "enabled": true,
+            }}});
+            env.push(("OPENCODE_CONFIG_CONTENT", config.to_string()));
+            Some(Vec::new())
+        }
         // Not Gemini CLI: see shell_extras. Its consoles get the server only
         // from its own settings (`global`).
         _ => None,
@@ -899,17 +909,23 @@ pub fn codex_config(current: &str, block: Option<&str>) -> Result<String, String
 /// Termo's server under `mcpServers`, or without it — everything else as it
 /// was.
 pub fn json_config(current: &str, server: Option<Value>) -> Result<String, String> {
+    json_config_under(current, "mcpServers", server)
+}
+
+/// `json_config` for a CLI that keeps its servers under another key
+/// (OpenCode: `mcp`).
+pub fn json_config_under(current: &str, key: &str, server: Option<Value>) -> Result<String, String> {
     let mut value: Value = if current.trim().is_empty() {
         json!({})
     } else {
         serde_json::from_str(current).map_err(|err| format!("the file isn't valid JSON: {err}"))?
     };
     let root = value.as_object_mut().ok_or("the file isn't a JSON object")?;
-    if server.is_none() && !root.contains_key("mcpServers") {
+    if server.is_none() && !root.contains_key(key) {
         return Ok(current.to_string());
     }
-    let servers = root.entry("mcpServers").or_insert_with(|| json!({}));
-    let servers = servers.as_object_mut().ok_or("mcpServers isn't an object")?;
+    let servers = root.entry(key).or_insert_with(|| json!({}));
+    let servers = servers.as_object_mut().ok_or_else(|| format!("{key} isn't an object"))?;
     match server {
         Some(server) => {
             servers.insert(SERVER.into(), server);
@@ -1006,6 +1022,26 @@ pub fn register_global(root: &Path, enable: bool) -> Vec<Registration> {
             )
         });
         let next = codex_config(&current, block.as_deref())?;
+        if next == current {
+            return Ok(());
+        }
+        replace_file(&path, &next)
+    });
+    record("opencode", AgentTarget::OpenCode, &|| {
+        // Under `mcp` in its global `opencode.json`. A `.jsonc` one has
+        // comments a rewrite would lose: that one is left to the user.
+        let path = crate::marketplace::installed::opencode_config_dir(&home).join("opencode.json");
+        if !path.exists() && path.with_extension("jsonc").exists() {
+            return Err(crate::i18n::tr(crate::i18n::Msg::OpenCodeJsoncConfig(
+                &path.with_extension("jsonc").display().to_string(),
+            )));
+        }
+        let current = std::fs::read_to_string(&path).unwrap_or_default();
+        if !enable && current.trim().is_empty() {
+            return Ok(());
+        }
+        let server = enable.then(|| json!({ "type": "remote", "url": url, "headers": { "Authorization": bearer }, "enabled": true }));
+        let next = json_config_under(&current, "mcp", server)?;
         if next == current {
             return Ok(());
         }

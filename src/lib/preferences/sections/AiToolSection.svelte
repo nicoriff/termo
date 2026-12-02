@@ -83,6 +83,12 @@
       statusBarHint: "preferences.aiMode.grokStatusBarHint",
       agentsHint: "preferences.aiMode.grokAgentsHint",
     },
+    opencode: {
+      shortcut: "newOpencode",
+      // A plugin, not a hooks file: OpenCode's hooks are JavaScript.
+      hooksFile: "~/.config/opencode/plugins/termo.js",
+      statusBarHint: "preferences.aiMode.opencodeStatusBarHint",
+    },
   };
 
   const EVENTS: { event: SoundEvent; label: MessageKey }[] = [

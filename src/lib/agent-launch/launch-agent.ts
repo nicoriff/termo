@@ -8,7 +8,12 @@ import type { ToolId } from "$lib/ai-mode/pattern-table";
  * shell is what the tab falls back to: leaving the agent drops you at a prompt
  * in that folder instead of closing the tab.
  */
-export async function launchAgent(tool: ToolId, tileId: string, cwd: string | undefined): Promise<void> {
+export async function launchAgent(
+  tool: ToolId,
+  tileId: string,
+  cwd: string | undefined,
+  args?: string[],
+): Promise<void> {
   const shell = await resolveDefaultShell();
-  workspaceStore.addTab(tileId, shell.path, shell.args, shell.title, cwd, { tool });
+  workspaceStore.addTab(tileId, shell.path, shell.args, shell.title, cwd, args?.length ? { tool, args } : { tool });
 }

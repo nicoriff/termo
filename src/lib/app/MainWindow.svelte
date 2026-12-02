@@ -382,6 +382,7 @@
         ["newGemini", "gemini"],
         ["newCopilot", "copilot"],
         ["newGrok", "grok"],
+        ["newOpencode", "opencode"],
       ] as const) {
         if (!eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut(action))) continue;
         event.preventDefault();

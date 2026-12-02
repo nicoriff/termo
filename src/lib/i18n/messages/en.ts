@@ -77,6 +77,7 @@ export const en: Messages = {
     restore: "Restore tab",
     loadingShells: "Loading...",
     notInstalled: "not installed",
+    opencodeLocal: "OpenCode · local ({model})",
   },
   tabGroups: {
     title: "Tab groups",
@@ -583,6 +584,7 @@ export const en: Messages = {
       gemini: "One step left: open Gemini CLI and run /mcp auth {name} to sign in.",
       copilot: "One step left: open Copilot CLI; it asks you to sign in to “{name}” the first time it uses it.",
       grok: "One step left: open Grok, type /mcps and sign in to “{name}”.",
+      opencode: "One step left: in a console, run opencode mcp auth {name} to sign in.",
     },
     title: "Extensions",
     open: "Extensions...",
@@ -604,6 +606,7 @@ export const en: Messages = {
       gemini: "Gemini CLI",
       copilot: "Copilot CLI",
       grok: "Grok",
+      opencode: "OpenCode",
     },
     filterInstalled: "Installed",
     filterSkills: "With skills",
@@ -742,6 +745,13 @@ export const en: Messages = {
       goodHint: "Fits in your graphics card's memory.",
       slowHint: "Fits in the computer's memory but not the graphics card's: it runs on the processor, slower.",
       noHint: "Needs more memory than this computer has.",
+    },
+    agent: {
+      title: "The agent: OpenCode",
+      missing: "OpenCode isn't installed. It's the agent that uses these models: it reads your project, edits files and runs commands.",
+      ready: "Ready: the new tab menu has “OpenCode · local”, with {model}.",
+      noModel: "OpenCode is installed. Download a model to use it locally.",
+      hint: "In an OpenCode tab, /models also lists the local models prepared for agents.",
     },
     advanced: {
       title: "Advanced",
@@ -3048,6 +3058,7 @@ export const en: Messages = {
       newGemini: "New Gemini CLI tab",
       newCopilot: "New Copilot CLI tab",
       newGrok: "New Grok tab",
+      newOpencode: "New OpenCode tab",
       favoriteTab: "Add the current tab to favorites",
       toggleExplorer: "File explorer",
       toggleGit: "Git panel",
@@ -3529,6 +3540,8 @@ export const en: Messages = {
       grokAgentsHint:
         "Grok takes no MCP server for a single session, so its tabs don't get your agents on their own the way the others' do. To use them from Grok, turn on “Also in consoles opened outside Termo” in Preferences → Agents and open a new tab.",
       grokStatusBarHint: "With the hooks installed, Grok reports each console's context: nothing else is needed. It doesn't report plan usage.",
+      opencodeStatusBarHint:
+        "Termo's plugin reports each console's state (working, waiting for you, done). OpenCode doesn't report context or plan usage to Termo. To use it with models on your computer, see Local models.",
       soundNames: {
         none: "None",
         chime: "Chime",

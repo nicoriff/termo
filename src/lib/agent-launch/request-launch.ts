@@ -20,6 +20,6 @@ export function requestLaunch(target: LaunchTarget, tileId = workspaceStore.focu
   uiState.openAgentLaunch(target, tile.id, here);
 }
 
-export function requestAgentLaunch(tool: ToolId, tileId = workspaceStore.focusedTileId): void {
-  requestLaunch({ kind: "agent", tool }, tileId);
+export function requestAgentLaunch(tool: ToolId, tileId = workspaceStore.focusedTileId, args?: string[]): void {
+  requestLaunch(args?.length ? { kind: "agent", tool, args } : { kind: "agent", tool }, tileId);
 }

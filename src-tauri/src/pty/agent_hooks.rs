@@ -39,11 +39,26 @@ pub enum AgentTool {
     Gemini,
     Copilot,
     Grok,
+    #[serde(rename = "opencode")]
+    OpenCode,
 }
 
+/// OpenCode has no command hooks: its plugins are JavaScript modules. This
+/// one is Termo's, written whole into OpenCode's plugins folder, and runs
+/// the same `--agent-hook` command the other agents' hooks do.
+const OPENCODE_PLUGIN: &str = include_str!("opencode_plugin.js");
+/// What marks the plugin file as Termo's (its first line).
+const OPENCODE_PLUGIN_MARK: &str = "// termo-agent-hook";
+
 impl AgentTool {
-    const ALL: [AgentTool; 5] =
-        [AgentTool::Claude, AgentTool::Codex, AgentTool::Gemini, AgentTool::Copilot, AgentTool::Grok];
+    const ALL: [AgentTool; 6] = [
+        AgentTool::Claude,
+        AgentTool::Codex,
+        AgentTool::Gemini,
+        AgentTool::Copilot,
+        AgentTool::Grok,
+        AgentTool::OpenCode,
+    ];
 
     fn name(self) -> &'static str {
         match self {
@@ -52,6 +67,7 @@ impl AgentTool {
             AgentTool::Gemini => "gemini",
             AgentTool::Copilot => "copilot",
             AgentTool::Grok => "grok",
+            AgentTool::OpenCode => "opencode",
         }
     }
 
@@ -117,6 +133,18 @@ impl AgentTool {
                 "StopFailure",
                 "SessionEnd",
             ],
+            // What Termo's plugin sends, in Claude Code's names (see
+            // opencode_plugin.js), translated from OpenCode's own events.
+            AgentTool::OpenCode => &[
+                "SessionStart",
+                "UserPromptSubmit",
+                "PreToolUse",
+                "PermissionRequest",
+                "Stop",
+                "StopFailure",
+                "Interrupt",
+                "SessionEnd",
+            ],
         }
     }
 
@@ -135,13 +163,22 @@ impl AgentTool {
             AgentTool::Copilot => crate::agents::spec::copilot_home(&home).join("hooks").join("termo.json"),
             // The same for Grok, which merges every file in its hooks folder.
             AgentTool::Grok => home.join(".grok").join("hooks").join("termo.json"),
+            // OpenCode loads every module in its plugins folder by itself.
+            AgentTool::OpenCode => {
+                crate::marketplace::installed::opencode_config_dir(&home).join("plugins").join("termo.js")
+            }
         })
+    }
+
+    /// The tools whose hooks file is a script rather than JSON.
+    fn is_script(self) -> bool {
+        self == AgentTool::OpenCode
     }
 
     /// Whether the hooks file is Termo's own, written whole, rather than the
     /// tool's shared settings that Termo's entries are merged into.
     fn owns_file(self) -> bool {
-        matches!(self, AgentTool::Copilot | AgentTool::Grok)
+        matches!(self, AgentTool::Copilot | AgentTool::Grok | AgentTool::OpenCode)
     }
 
     /// What goes in a hooks file that is Termo's own.
@@ -243,7 +280,8 @@ fn call_prefix(tool: AgentTool) -> &'static str {
         // Grok too: Claude Code's entries, which it also runs (it reads
         // ~/.claude), fail there with that very error.
         AgentTool::Codex | AgentTool::Gemini | AgentTool::Copilot | AgentTool::Grok => "& ",
-        AgentTool::Claude => "",
+        // Its plugin starts Termo directly, through no shell.
+        AgentTool::Claude | AgentTool::OpenCode => "",
     }
 }
 
@@ -437,9 +475,32 @@ fn is_copilot_file_ours(root: &Map<String, Value>) -> bool {
     !commands.is_empty() && commands.iter().all(|command| command.contains(HOOK_FLAG))
 }
 
+/// Whether the script at `file` is Termo's: one the user wrote by that
+/// name is left alone.
+fn is_our_script(file: &Path) -> bool {
+    fs::read_to_string(file).is_ok_and(|text| text.starts_with(OPENCODE_PLUGIN_MARK))
+}
+
+fn write_script(file: &Path) -> anyhow::Result<()> {
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = file.with_extension("termo-tmp");
+    fs::write(&tmp, OPENCODE_PLUGIN)?;
+    fs::rename(&tmp, file)?;
+    Ok(())
+}
+
 pub fn install(tool: AgentTool) -> anyhow::Result<()> {
-    let exe = std::env::current_exe()?;
     let file = tool.hooks_file()?;
+    if tool.is_script() {
+        // A file of the user's by that name: theirs, not replaced.
+        if file.exists() && !is_our_script(&file) {
+            anyhow::bail!(crate::i18n::tr(crate::i18n::Msg::HookFileNotOurs(&file.display().to_string())));
+        }
+        return write_script(&file);
+    }
+    let exe = std::env::current_exe()?;
     if tool.owns_file() {
         return write_root(&file, &tool.own_root(&exe));
     }
@@ -458,6 +519,12 @@ pub fn uninstall(tool: AgentTool) -> anyhow::Result<()> {
     if !file.exists() {
         return Ok(());
     }
+    if tool.is_script() {
+        if is_our_script(&file) {
+            fs::remove_file(&file)?;
+        }
+        return Ok(());
+    }
     let mut root = read_root(&file)?;
     if tool.owns_file() {
         // Only a file that is Termo's: one by that name the user made stays.
@@ -471,6 +538,9 @@ pub fn uninstall(tool: AgentTool) -> anyhow::Result<()> {
 }
 
 pub fn is_installed(tool: AgentTool) -> bool {
+    if tool.is_script() {
+        return tool.hooks_file().is_ok_and(|file| is_our_script(&file));
+    }
     tool.hooks_file().and_then(|file| read_root(&file)).is_ok_and(|root| {
         if tool.owns_file() {
             tool.is_own_file(&root)
@@ -497,6 +567,14 @@ pub fn refresh_installed(app: &tauri::AppHandle) {
         let Ok(file) = tool.hooks_file() else {
             continue;
         };
+        // The plugin names no executable (it reads TERMO_EXE), so only a
+        // newer version of it is worth writing.
+        if tool.is_script() {
+            if is_our_script(&file) && fs::read_to_string(&file).ok().as_deref() != Some(OPENCODE_PLUGIN) {
+                let _ = write_script(&file);
+            }
+            continue;
+        }
         let Ok(root) = read_root(&file) else {
             continue;
         };

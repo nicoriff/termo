@@ -468,6 +468,7 @@ pub fn install_mcp(request: &McpInstallRequest, owners: &std::path::Path) -> Res
         AgentTarget::Gemini => install_mcp_gemini(request, &name),
         AgentTarget::Copilot => install_mcp_copilot(request, &name),
         AgentTarget::Grok => install_mcp_grok(request, &name),
+        AgentTarget::OpenCode => install_mcp_opencode(request, &name),
     }?;
     owned.set(request.target, &name, &request.server_name);
     // The note is a convenience: the server is in either way.
@@ -483,8 +484,23 @@ fn edit_mcp_servers(
     target: AgentTarget,
     edit: impl FnOnce(&mut serde_json::Map<String, Value>),
 ) -> Result<(), String> {
+    edit_servers_under(target, "mcpServers", edit)
+}
+
+/// `edit_mcp_servers` for a CLI that keeps its servers under another key
+/// (OpenCode: `mcp`).
+fn edit_servers_under(
+    target: AgentTarget,
+    key: &str,
+    edit: impl FnOnce(&mut serde_json::Map<String, Value>),
+) -> Result<(), String> {
     let fail = |err: String| tr(Msg::MarketplaceCommandFailed(&err));
     let file = installed::config_file(target).ok_or_else(|| tr(Msg::HomeDirNotFound))?;
+    // OpenCode also reads `opencode.jsonc`, comments and all, which a JSON
+    // rewrite would strip: that file is the user's to edit.
+    if target == AgentTarget::OpenCode && !file.exists() && file.with_extension("jsonc").exists() {
+        return Err(tr(Msg::OpenCodeJsoncConfig(&file.with_extension("jsonc").display().to_string())));
+    }
     let text = std::fs::read_to_string(&file).unwrap_or_default();
     let mut root = if text.trim().is_empty() {
         serde_json::Map::new()
@@ -495,10 +511,10 @@ fn edit_mcp_servers(
         }
     };
     let servers = root
-        .entry("mcpServers")
+        .entry(key)
         .or_insert_with(|| Value::Object(serde_json::Map::new()))
         .as_object_mut()
-        .ok_or_else(|| tr(Msg::NotAJsonObject("mcpServers")))?;
+        .ok_or_else(|| tr(Msg::NotAJsonObject(key)))?;
     edit(servers);
     let body = serde_json::to_string_pretty(&root).map_err(|err| fail(err.to_string()))? + "\n";
     crate::agents::console_bridge::replace_file(&file, &body).map_err(fail)
@@ -527,6 +543,37 @@ fn install_mcp_copilot(request: &McpInstallRequest, name: &str) -> Result<String
         servers.insert(name.to_string(), config);
     })?;
     Ok(String::new())
+}
+
+/// Into OpenCode's `opencode.json`, under `mcp`, in its shape (see
+/// opencode_server).
+fn install_mcp_opencode(request: &McpInstallRequest, name: &str) -> Result<String, String> {
+    agent_cli::require(AgentTarget::OpenCode, None)?;
+    let config = opencode_server(&server_config(request)?);
+    edit_servers_under(AgentTarget::OpenCode, "mcp", |servers| {
+        servers.insert(name.to_string(), config);
+    })?;
+    Ok(String::new())
+}
+
+/// A server's `.mcp.json` config as OpenCode takes it: a local one as one
+/// `command` list with `environment`, a remote one by `url` and `headers`.
+pub(crate) fn opencode_server(config: &Value) -> Value {
+    let text = |key: &str| config.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    if let Some(url) = config.get("url").and_then(Value::as_str) {
+        let mut server = serde_json::json!({ "type": "remote", "url": url, "enabled": true });
+        if let Some(headers) = config.get("headers").filter(|headers| headers.as_object().is_some_and(|h| !h.is_empty())) {
+            server["headers"] = headers.clone();
+        }
+        return server;
+    }
+    let mut command = vec![Value::String(text("command"))];
+    command.extend(config.get("args").and_then(Value::as_array).cloned().unwrap_or_default());
+    let mut server = serde_json::json!({ "type": "local", "command": command, "enabled": true });
+    if let Some(env) = config.get("env").filter(|env| env.as_object().is_some_and(|e| !e.is_empty())) {
+        server["environment"] = env.clone();
+    }
+    server
 }
 
 fn install_mcp_claude(request: &McpInstallRequest, name: &str, present: bool) -> Result<String, String> {
@@ -781,6 +828,11 @@ pub fn uninstall_mcp(request: &McpInstallRequest, owners: &std::path::Path) -> R
             }
         }
         AgentTarget::Gemini | AgentTarget::Copilot => edit_mcp_servers(request.target, |servers| {
+            for name in &names {
+                servers.remove(*name);
+            }
+        })?,
+        AgentTarget::OpenCode => edit_servers_under(request.target, "mcp", |servers| {
             for name in &names {
                 servers.remove(*name);
             }
