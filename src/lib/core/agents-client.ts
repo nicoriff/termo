@@ -326,7 +326,7 @@ export type RunEventKind =
   | "ended";
 
 /** Who answered with an error (see src-tauri/src/agents/diagnose.rs). */
-export type Provider = "anthropic" | "openai" | "google" | "github" | "xai" | "local";
+export type Provider = "anthropic" | "openai" | "google" | "github" | "xai" | "local" | "ollama";
 
 export type FailureKind =
   | "auth"
@@ -338,6 +338,7 @@ export type FailureKind =
   | "badRequest"
   | "network"
   | "timeout"
+  | "ollamaDown"
   | "unknown";
 
 /** Why a run failed, said precisely. */

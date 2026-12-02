@@ -18,6 +18,7 @@ export const PROVIDER_KEYS: Record<Provider, MessageKey> = {
   github: "agents.diagnosis.provider.github",
   xai: "agents.diagnosis.provider.xai",
   local: "agents.diagnosis.provider.local",
+  ollama: "agents.diagnosis.provider.ollama",
 };
 
 export const FAILURE_KEYS: Record<FailureKind, { title: MessageKey; hint: MessageKey }> = {
@@ -30,6 +31,7 @@ export const FAILURE_KEYS: Record<FailureKind, { title: MessageKey; hint: Messag
   badRequest: { title: "agents.diagnosis.kind.badRequest.title", hint: "agents.diagnosis.kind.badRequest.hint" },
   network: { title: "agents.diagnosis.kind.network.title", hint: "agents.diagnosis.kind.network.hint" },
   timeout: { title: "agents.diagnosis.kind.timeout.title", hint: "agents.diagnosis.kind.timeout.hint" },
+  ollamaDown: { title: "agents.diagnosis.kind.ollamaDown.title", hint: "agents.diagnosis.kind.ollamaDown.hint" },
   unknown: { title: "agents.diagnosis.kind.unknown.title", hint: "agents.diagnosis.kind.unknown.hint" },
 };
 

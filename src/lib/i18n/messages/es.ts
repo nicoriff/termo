@@ -1954,6 +1954,7 @@ export const es = {
         github: "Servicio de GitHub Copilot (vía {cli})",
         xai: "API de xAI (vía {cli})",
         local: "{cli}, en esta computadora",
+        ollama: "Ollama (modelo local, a través de {cli})",
       },
       kind: {
         auth: {
@@ -1983,6 +1984,10 @@ export const es = {
         badRequest: {
           title: "Pedido rechazado",
           hint: "El servicio rechazó el pedido por su forma (por ejemplo, demasiado largo). Acortá el pedido o el contexto de la tarea.",
+        },
+        ollamaDown: {
+          title: "Ollama no responde",
+          hint: "El agente usa un modelo local y Ollama no respondió. Inicialo en Preferencias → Modo IA → Modelos locales, o revisá ahí la dirección de Ollama.",
         },
         network: {
           title: "Sin conexión con el servicio",

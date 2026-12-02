@@ -28,6 +28,8 @@ pub enum Provider {
     /// Nothing remote: the CLI itself, this computer, or Termo.
     #[default]
     Local,
+    /// Ollama, running a local model for OpenCode.
+    Ollama,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -51,6 +53,8 @@ pub enum FailureKind {
     Network,
     /// The run ran out of time.
     Timeout,
+    /// Ollama, which runs the agent's local model, didn't answer.
+    OllamaDown,
     /// The CLI ended with an error and said nothing more.
     #[default]
     Unknown,
@@ -94,6 +98,7 @@ pub fn provider_name(provider: Provider) -> &'static str {
         Provider::Github => "GitHub (Copilot CLI)",
         Provider::Xai => "xAI (Grok)",
         Provider::Local => "CLI",
+        Provider::Ollama => "Ollama",
     }
 }
 
@@ -306,6 +311,22 @@ pub fn diagnose(facts: &Facts) -> Failure {
                 | FailureKind::Overloaded
                 | FailureKind::Server
         );
+    // A local model: Ollama is the service behind it, and its most likely
+    // failure is not running at all (OpenCode says it couldn't connect).
+    let local = facts.engine == Engine::OpenCode && facts.model.trim().starts_with(super::spec::LOCAL_PROVIDER);
+    if local {
+        let lower = everything.to_lowercase();
+        let unreachable = kind == FailureKind::Network
+            || has(&lower, &["econnrefused", "connection refused", "unable to connect", "11434", "fetch failed"]);
+        return Failure {
+            provider: Provider::Ollama,
+            kind: if unreachable { FailureKind::OllamaDown } else { kind },
+            status,
+            request_id: String::new(),
+            message,
+            ..base
+        };
+    }
     Failure {
         provider: if remote { provider_of(facts.engine) } else { Provider::Local },
         kind,
@@ -322,6 +343,17 @@ mod tests {
 
     fn facts<'a>(engine: Engine, errors: &'a [String], stderr: &'a [String]) -> Facts<'a> {
         Facts { engine, model: "m", errors, stderr, exit_code: Some(1), timed_out: false }
+    }
+
+    #[test]
+    fn a_local_model_that_cant_connect_means_ollama_is_down() {
+        let errors = vec!["Unable to connect. Is the computer able to access the url? http://localhost:11434/v1".to_string()];
+        let local = Facts { model: "ollama/qwen3:4b-ctx32k", ..facts(Engine::OpenCode, &errors, &[]) };
+        let failure = diagnose(&local);
+        assert_eq!((failure.provider, failure.kind), (Provider::Ollama, FailureKind::OllamaDown));
+        // The same words from a model elsewhere are not Ollama's.
+        let remote = Facts { model: "opencode/big-pickle", ..facts(Engine::OpenCode, &errors, &[]) };
+        assert_ne!(diagnose(&remote).provider, Provider::Ollama);
     }
 
     /// The case that started this: Claude Code, Opus without the grant.

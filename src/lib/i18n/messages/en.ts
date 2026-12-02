@@ -1955,6 +1955,7 @@ export const en: Messages = {
         github: "GitHub Copilot service (through {cli})",
         xai: "xAI API (through {cli})",
         local: "{cli}, on this computer",
+        ollama: "Ollama (local model, through {cli})",
       },
       kind: {
         auth: {
@@ -1984,6 +1985,10 @@ export const en: Messages = {
         badRequest: {
           title: "Request refused",
           hint: "The service refused the request as malformed (too long, for instance). Shorten the request or the task's context.",
+        },
+        ollamaDown: {
+          title: "Ollama isn't answering",
+          hint: "The agent runs on a local model, and Ollama didn't answer. Start it in Preferences → AI Mode → Local models, or check the Ollama address there.",
         },
         network: {
           title: "Can't reach the service",
