@@ -31,6 +31,7 @@
     { id: "gemini", hint: "agents.wizard.engine.geminiHint" },
     { id: "copilot", hint: "agents.wizard.engine.copilotHint" },
     { id: "grok", hint: "agents.wizard.engine.grokHint" },
+    { id: "opencode", hint: "agents.wizard.engine.opencodeHint" },
   ];
 
   const AUTONOMY: { id: AgentAutonomy; title: MessageKey; text: MessageKey }[] = [

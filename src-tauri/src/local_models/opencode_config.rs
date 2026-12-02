@@ -25,6 +25,12 @@ pub fn init(app: &tauri::AppHandle) {
     std::thread::spawn(refresh);
 }
 
+/// Where the file lives, for the agents' own process (agents/host), which
+/// has no app handle to ask.
+pub fn set_path(path: PathBuf) {
+    let _ = PATH.set(path);
+}
+
 /// The file, when it exists: what `OPENCODE_CONFIG` points at.
 pub fn path() -> Option<PathBuf> {
     PATH.get().filter(|path| path.is_file()).cloned()

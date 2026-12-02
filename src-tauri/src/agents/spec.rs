@@ -20,6 +20,8 @@ pub enum Engine {
     Gemini,
     Copilot,
     Grok,
+    #[serde(rename = "opencode")]
+    OpenCode,
 }
 
 /// When an agent that may ask the user something mid-task does: never (it
@@ -332,7 +334,7 @@ pub fn is_reserved_env(name: &str) -> bool {
         "RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "HTTP_PROXY",
         "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "ANTHROPIC_BASE_URL",
         "OPENAI_BASE_URL", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_SYSTEM_SETTINGS_PATH",
-        "GEMINI_CLI_HOME", GEMINI_TRUST_VAR,
+        "GEMINI_CLI_HOME", GEMINI_TRUST_VAR, "OPENCODE_CONFIG", "OPENCODE_CONFIG_CONTENT", "OPENCODE_CONFIG_DIR",
         "MCP_TOOL_TIMEOUT", TEAM_TOKEN_VAR,
     ];
     const PREFIXES: &[&str] = &["LD_", "DYLD_", "PYTHON", "NPM_CONFIG_", "GIT_", "CLAUDE_CODE_", "TERMO_MCP_"];
@@ -442,6 +444,8 @@ pub fn extra_read_dirs(spec: &AgentSpec) -> Vec<String> {
         Engine::Copilot => spec.autonomy == Autonomy::Read,
         Engine::Codex => true,
         Engine::Grok => false,
+        // No way to add a folder it may only read.
+        Engine::OpenCode => false,
     };
     if !reaches {
         return Vec::new();
@@ -650,6 +654,7 @@ pub fn build_invocation(
         Engine::Gemini => gemini_invocation(spec, context, secrets),
         Engine::Copilot => copilot_invocation(spec, context, secrets),
         Engine::Grok => grok_invocation(spec, context, secrets),
+        Engine::OpenCode => opencode_invocation(spec, context, secrets),
     }
 }
 
@@ -1095,6 +1100,57 @@ fn grok_invocation(spec: &AgentSpec, context: Option<&str>, secrets: &HashMap<St
             autonomy: spec.autonomy,
             web: spec.tools.web,
             sign_in: true,
+        }),
+    }
+}
+
+/// The provider OpenCode names Ollama's models under: `ollama/<model>`.
+pub const LOCAL_PROVIDER: &str = "ollama/";
+
+/// Whether the agent runs on a model of this computer's (or of the Ollama
+/// Termo is set to): those share one machine, so they take turns (see
+/// local_slots.rs).
+pub fn is_local_model(spec: &AgentSpec) -> bool {
+    spec.engine == Engine::OpenCode && spec.model.trim().starts_with(LOCAL_PROVIDER)
+}
+
+/// What OpenCode's config says for a run: its model, and its permissions
+/// as the agent's autonomy has them. Given, not asked: OpenCode then refuses
+/// what isn't allowed by itself, before any permission request would come
+/// (verified with 1.19, whose `permission` is keyed by tool).
+pub fn opencode_run_config(spec: &AgentSpec) -> serde_json::Value {
+    let allow = |yes: bool| if yes { "allow" } else { "deny" };
+    let mut config = serde_json::json!({
+        "permission": {
+            "edit": allow(spec.autonomy >= Autonomy::Edit),
+            "bash": allow(spec.autonomy >= Autonomy::Run),
+            "webfetch": allow(spec.tools.web),
+        },
+    });
+    let model = spec.model.trim();
+    if !model.is_empty() && is_valid_model(model) {
+        config["model"] = serde_json::Value::String(model.to_string());
+    }
+    config
+}
+
+/// OpenCode over ACP (`opencode acp`), like Grok and Gemini CLI: the prompt
+/// and the run's MCP servers go into the session. Its model and permissions
+/// go through OPENCODE_CONFIG_CONTENT, which OpenCode merges into its
+/// config; the local models' provider comes from Termo's own config file
+/// (OPENCODE_CONFIG, added by the runner).
+fn opencode_invocation(spec: &AgentSpec, context: Option<&str>, secrets: &HashMap<String, String>) -> Invocation {
+    Invocation {
+        args: vec!["acp".into()],
+        stdin: String::new(),
+        env: vec![("OPENCODE_CONFIG_CONTENT".into(), opencode_run_config(spec).to_string())],
+        settings: None,
+        acp: Some(AcpRun {
+            prompt: codex_prompt(spec, context),
+            mcp_servers: acp_servers(spec, secrets),
+            autonomy: spec.autonomy,
+            web: spec.tools.web,
+            sign_in: false,
         }),
     }
 }
@@ -1638,6 +1694,40 @@ mod tests {
     /// The rules after each `flag`, in order.
     fn values_after<'a>(args: &'a [String], flag: &str) -> Vec<&'a str> {
         args.windows(2).filter(|pair| pair[0] == flag).map(|pair| pair[1].as_str()).collect()
+    }
+
+    /// OpenCode: an ACP agent too, whose model and permissions go through
+    /// its config, so OpenCode itself refuses what the level doesn't allow.
+    #[test]
+    fn opencode_runs_over_acp_with_its_level_as_permissions() {
+        let mut agent = spec(Engine::OpenCode, Autonomy::Edit);
+        agent.model = "ollama/qwen3:4b-ctx32k".into();
+        let run = build_invocation(&agent, None, None, &HashMap::new());
+        assert_eq!(run.args, ["acp"]);
+        assert!(run.stdin.is_empty() && run.settings.is_none());
+        let (name, config) = &run.env[0];
+        assert_eq!(name, "OPENCODE_CONFIG_CONTENT");
+        let config: serde_json::Value = serde_json::from_str(config).unwrap();
+        assert_eq!(
+            config,
+            serde_json::json!({
+                "model": "ollama/qwen3:4b-ctx32k",
+                "permission": { "edit": "allow", "bash": "deny", "webfetch": "deny" },
+            })
+        );
+        let acp = run.acp.unwrap();
+        assert!(!acp.sign_in);
+        assert!(is_local_model(&agent));
+
+        let mut reader = spec(Engine::OpenCode, Autonomy::Read);
+        reader.tools.web = true;
+        assert_eq!(
+            opencode_run_config(&reader),
+            serde_json::json!({ "permission": { "edit": "deny", "bash": "deny", "webfetch": "allow" } })
+        );
+        assert!(!is_local_model(&reader));
+        assert!(is_reserved_env("OPENCODE_CONFIG_CONTENT"));
+        assert!(extra_read_dirs(&with_read_dirs(Engine::OpenCode, Autonomy::Read, &["C:\\lib"])).is_empty());
     }
 
     /// Grok: an ACP agent, with the prompt, the level and the servers in the

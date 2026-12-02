@@ -28,6 +28,7 @@ export const ENGINE_NAMES: Record<AgentEngine, string> = {
   gemini: "Gemini CLI",
   copilot: "Copilot CLI",
   grok: "Grok",
+  opencode: "OpenCode",
 };
 
 export const STATUS_KEYS: Record<OrchestrationStatus, MessageKey> = {

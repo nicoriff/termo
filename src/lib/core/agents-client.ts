@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** Mirrors src-tauri/src/agents/spec.rs. */
-export type AgentEngine = "claude" | "codex" | "gemini" | "copilot" | "grok";
+export type AgentEngine = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
 export type AgentAutonomy = "read" | "edit" | "run";
 /** When an agent that may ask the user does (AskLevel in spec.rs). */
 export type AskLevel = "never" | "essential" | "unsure";

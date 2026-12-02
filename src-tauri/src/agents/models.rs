@@ -109,12 +109,13 @@ pub fn available(engine: Engine) -> Vec<ModelOption> {
         Engine::Gemini => return gemini_models(),
         Engine::Copilot => return copilot_models(),
         Engine::Grok => return grok_models(),
+        Engine::OpenCode => return opencode_models(),
     };
     let Some(text) = file.and_then(|file| std::fs::read_to_string(file).ok()) else { return Vec::new() };
     match engine {
         Engine::Claude => parse_claude(&text),
         Engine::Codex => parse_codex(&text),
-        Engine::Gemini | Engine::Copilot | Engine::Grok => Vec::new(),
+        Engine::Gemini | Engine::Copilot | Engine::Grok | Engine::OpenCode => Vec::new(),
     }
 }
 
@@ -156,6 +157,84 @@ fn grok_models() -> Vec<ModelOption> {
         .unwrap_or_default()
 }
 
+/// OpenCode's models: this computer's first (the ones prepared for agents,
+/// from Termo's own config, read at once), then what `opencode models`
+/// lists for the account — its free models among them. That one takes
+/// seconds, so it's read in the background and kept: the first call may
+/// have only the local ones.
+fn opencode_models() -> Vec<ModelOption> {
+    let mut models: Vec<ModelOption> = local_opencode_models();
+    refresh_opencode_listing();
+    let listed = OPENCODE_LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).1.clone();
+    for id in listed {
+        if !models.iter().any(|model| model.id == id) {
+            // OpenCode Zen's free ones first among the rest.
+            let main = id.starts_with("opencode/") && id.ends_with("-free");
+            models.push(ModelOption { name: id.clone(), id, description: String::new(), main, note: String::new() });
+        }
+    }
+    models
+}
+
+/// The local models as OpenCode names them (`ollama/<model>`), from the
+/// file Termo keeps for it (local_models/opencode_config.rs).
+fn local_opencode_models() -> Vec<ModelOption> {
+    let Some(value) = crate::local_models::opencode_config::path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    else {
+        return Vec::new();
+    };
+    value
+        .pointer("/provider/ollama/models")
+        .and_then(|models| models.as_object())
+        .map(|models| {
+            models
+                .iter()
+                .map(|(id, entry)| ModelOption {
+                    id: format!("{}{id}", super::spec::LOCAL_PROVIDER),
+                    name: entry.get("name").and_then(|name| name.as_str()).unwrap_or(id).to_string(),
+                    description: String::new(),
+                    main: true,
+                    note: crate::i18n::tr(crate::i18n::Msg::LocalModelNote),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// When `opencode models` was last read, and what it said.
+static OPENCODE_LISTING: std::sync::Mutex<(Option<std::time::Instant>, Vec<String>)> =
+    std::sync::Mutex::new((None, Vec::new()));
+
+/// Reads `opencode models` again in the background, at most every ten
+/// minutes.
+fn refresh_opencode_listing() {
+    {
+        let mut listing = OPENCODE_LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if listing.0.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(600)) {
+            return;
+        }
+        listing.0 = Some(std::time::Instant::now());
+    }
+    std::thread::spawn(|| {
+        use crate::marketplace::{agent_cli, model::AgentTarget};
+        let Some(bin) = agent_cli::locate(AgentTarget::OpenCode, None) else { return };
+        let Ok(output) = agent_cli::run(&bin, &["models"]) else { return };
+        OPENCODE_LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).1 = parse_opencode(&output);
+    });
+}
+
+/// `opencode models`' list: `provider/model`, one a line.
+fn parse_opencode(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains('/') && !line.contains(' ') && super::spec::is_valid_model(line))
+        .map(str::to_string)
+        .collect()
+}
+
 /// `grok models`' list: one model a line, after a `*` (the default) or a `-`.
 fn parse_grok(output: &str) -> Vec<ModelOption> {
     output
@@ -172,6 +251,16 @@ fn parse_grok(output: &str) -> Vec<ModelOption> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As `opencode models` printed it with 1.19.
+    #[test]
+    fn opencodes_listing_gives_provider_slash_model() {
+        let output = "opencode/big-pickle\nopencode/deepseek-v4.1-flash-free\nollama/qwen3:4b-ctx32k\n\nsome notice line\n";
+        assert_eq!(
+            parse_opencode(output),
+            ["opencode/big-pickle", "opencode/deepseek-v4.1-flash-free", "ollama/qwen3:4b-ctx32k"]
+        );
+    }
 
     #[test]
     fn groks_own_listing_gives_its_models_and_which_is_the_default() {

@@ -141,6 +141,8 @@ pub struct Parser {
     cut_short: u32,
     /// Grok: what the run's turns cost so far, in its ticks.
     spent_ticks: f64,
+    /// OpenCode: what the session has cost so far, in USD, as it says.
+    spent_usd: f64,
     /// ACP: the answer so far, since the last tool call.
     pending: String,
     /// The errors the CLI reported, to explain a failure (see diagnose.rs).
@@ -157,6 +159,7 @@ impl Parser {
             engine,
             cut_short: 0,
             spent_ticks: 0.0,
+            spent_usd: 0.0,
             pending: String::new(),
             errors: Vec::new(),
             model: String::new(),
@@ -174,7 +177,7 @@ impl Parser {
             Engine::Claude => parse_claude(&value, at),
             Engine::Codex => parse_codex(&value, at),
             Engine::Copilot => parse_copilot(&value, at),
-            Engine::Gemini | Engine::Grok => self.acp(&value, at),
+            Engine::Gemini | Engine::Grok | Engine::OpenCode => self.acp(&value, at),
         };
         events.extend(self.notice(&value, at));
         // What it reported as errors, kept to explain a failure.
@@ -284,6 +287,11 @@ impl Parser {
                     let detail = value.pointer("/params/update/rawInput").map(describe_input).unwrap_or_default();
                     events.push(event(EventKind::Tool, text("/params/update/title"), detail, at));
                 }
+                // OpenCode: the session's running total.
+                "usage_update" => {
+                    let amount = value.pointer("/params/update/cost/amount").and_then(|amount| amount.as_f64());
+                    self.spent_usd = self.spent_usd.max(amount.unwrap_or(0.0));
+                }
                 "tool_call_update" if text("/params/update/status") == "failed" => {
                     let said = text("/params/update/content/0/content/text");
                     let message = if said.is_empty() { text("/params/update/title") } else { said };
@@ -320,6 +328,13 @@ impl Parser {
                 } else if let Some(model) = value.pointer("/result/models/currentModelId").and_then(|model| model.as_str()) {
                     // Gemini CLI's answer to `session/new`: the model it runs.
                     self.model = model.to_string();
+                } else if let Some(options) = value.pointer("/result/configOptions").and_then(|options| options.as_array()) {
+                    // OpenCode's answer to `session/new`: its model is one of
+                    // the session's options.
+                    let model = options.iter().find(|option| option.get("id").and_then(|id| id.as_str()) == Some("model"));
+                    if let Some(model) = model.and_then(|option| option.get("currentValue")).and_then(|value| value.as_str()) {
+                        self.model = model.to_string();
+                    }
                 } else if let Some(reason) = value.pointer("/result/stopReason").and_then(|reason| reason.as_str()) {
                     // The turn's own reply. One cut short by a permission
                     // Termo refused isn't the end: acp.rs sends it on, up to
@@ -331,7 +346,14 @@ impl Parser {
                         // Anything but a normal end (the model refusing, the
                         // token or turn limit) left it unfinished.
                         outcome.failed = reason != "end_turn";
-                        outcome.cost_usd = (self.spent_ticks > 0.0).then(|| self.spent_ticks / GROK_TICKS_PER_USD);
+                        outcome.cost_usd = if self.spent_ticks > 0.0 {
+                            Some(self.spent_ticks / GROK_TICKS_PER_USD)
+                        } else if self.engine == Engine::OpenCode {
+                            // It reports it even when it's nothing (a local or free model).
+                            Some(self.spent_usd)
+                        } else {
+                            None
+                        };
                         let answer = std::mem::take(&mut self.pending);
                         events.push(event(EventKind::Result, "", answer.trim().to_string(), at));
                     }

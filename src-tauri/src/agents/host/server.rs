@@ -120,6 +120,11 @@ pub fn run(build: &str, dir: Option<&str>) {
     super::set_runs_here(true);
     set_language(std::fs::read_to_string(dir.join(LANGUAGE_FILE)).unwrap_or_default().trim());
     crate::marketplace::agent_install::apply(&config.agent_install_dirs);
+    // The local models' provider and how many local runs go at once.
+    if let Some(dir) = config_path.parent() {
+        crate::local_models::opencode_config::set_path(dir.join("opencode").join("termo.json"));
+    }
+    crate::local_models::apply(&config);
 
     let clients = Arc::new(Clients::default());
     let notifier = Arc::new(Notifier::new(&root, &dir));
@@ -319,6 +324,7 @@ impl Host {
         }
         let config = config_store::load_from(&self.config_path);
         crate::marketplace::agent_install::apply(&config.agent_install_dirs);
+        crate::local_models::apply(&config);
         crate::ai_mode::set_agents(&self.agents, config.ai_mode_enabled);
         console_bridge::set_global(config.ai_mode_enabled && config.agents_from_any_console);
         console_orchestration::configure(&config);

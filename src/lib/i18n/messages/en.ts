@@ -2680,6 +2680,8 @@ export const en: Messages = {
         geminiHint: "Google's agent. To only look it uses its plan mode, which only reads.",
         copilotHint: "GitHub's agent. Its permissions are granted tool by tool.",
         grokHint: "xAI's agent. Termo answers each permission it asks for, by what the agent may do.",
+        opencodeHint:
+          "Open source, with any provider: OpenCode Zen's free models, your API keys, or the models on your computer (ollama/…, free but slower, one at a time).",
         notInstalled: "Not installed on this computer.",
         gitRole: "In the Git panel",
         gitRoleHint: "Whether the agent is for the Git panel's code reviews. Only the ones marked here can be picked in Preferences → Git.",

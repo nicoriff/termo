@@ -321,6 +321,7 @@ const agentsUi = (() => {
     ["gemini", "Gemini CLI"],
     ["copilot", "Copilot"],
     ["grok", "Grok"],
+    ["opencode", "OpenCode"],
   ];
   const STATUS_WORDS = { running: "running", success: "success", error: "error", stopped: "stopped", timedOut: "timedOut" };
   const TRIGGER_WORDS = {

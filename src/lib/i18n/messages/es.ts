@@ -2679,6 +2679,8 @@ export const es = {
         geminiHint: "El agente de Google. Para mirar usa su modo plan, que solo lee.",
         copilotHint: "El agente de GitHub. Sus permisos se dan herramienta por herramienta.",
         grokHint: "El agente de xAI. Termo le responde cada permiso que pide, según lo que el agente puede hacer.",
+        opencodeHint:
+          "De código abierto, con cualquier proveedor: los modelos gratis de OpenCode Zen, tus API keys o los modelos de tu equipo (ollama/…, gratis pero más lentos, de a uno).",
         notInstalled: "No está instalado en esta computadora.",
         gitRole: "En el panel Git",
         gitRoleHint: "Si el agente es para las revisiones de código del panel Git. Solo los marcados acá se pueden elegir en Preferencias → Git.",

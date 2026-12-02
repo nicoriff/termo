@@ -15,6 +15,7 @@ pub mod host;
 pub mod hub;
 pub mod integrations;
 pub mod kanban;
+pub mod local_slots;
 pub mod mcp_server;
 pub mod models;
 pub mod ops;

@@ -69,6 +69,7 @@ pub(super) fn target(engine: Engine) -> AgentTarget {
         Engine::Gemini => AgentTarget::Gemini,
         Engine::Copilot => AgentTarget::Copilot,
         Engine::Grok => AgentTarget::Grok,
+        Engine::OpenCode => AgentTarget::OpenCode,
     }
 }
 
@@ -84,7 +85,8 @@ pub fn remove_leftovers(root: &std::path::Path) {
         for file in files.flatten() {
             let name = file.file_name();
             let name = name.to_string_lossy();
-            if name.ends_with(".system.md") || name.ends_with("-settings.json") {
+            // Gemini CLI's per-run policy too (`<run>.gemini-policy.toml`).
+            if name.ends_with(".system.md") || name.ends_with("-settings.json") || name.ends_with(".gemini-policy.toml") {
                 let _ = std::fs::remove_file(file.path());
             }
         }
@@ -238,6 +240,14 @@ impl Runner {
         if active.contains_key(&spec.id) {
             return Err(tr(Msg::AgentAlreadyRunning));
         }
+        // A local model runs on this machine's memory and graphics card:
+        // only so many runs at once (see local_slots.rs). Taken here, under
+        // the same lock, and given back with the run.
+        let slot = if super::spec::is_local_model(spec) {
+            Some(super::local_slots::take(&spec.id).ok_or_else(|| tr(Msg::LocalAgentsBusy))?)
+        } else {
+            None
+        };
         if let Some(link) = &link {
             team::admit(&link.conversation_id)?;
         }
@@ -306,6 +316,12 @@ impl Runner {
             cmd.env_remove(key);
         }
         cmd.envs(invocation.env.iter().map(|(name, value)| (name, value)));
+        // OpenCode learns the local models' provider from Termo's file.
+        if spec.engine == Engine::OpenCode {
+            if let Some(path) = crate::local_models::opencode_config::path() {
+                cmd.env("OPENCODE_CONFIG", path);
+            }
+        }
         cmd.envs(GIT_SAFETY_ENV.iter().copied());
         if team_token.is_some() && spec.engine == Engine::Claude {
             // Asking another agent takes as long as that agent's run; Claude
@@ -333,6 +349,10 @@ impl Runner {
             }
             tr(Msg::AgentRunFailed(&err.to_string()))
         })?;
+        // Running: the slot is the run's now, given back when it ends.
+        if let Some(slot) = slot {
+            slot.keep();
+        }
         // An ACP session (see acp.rs) is a conversation: its input stays open,
         // in the hands of whoever reads its output, until the turn is over.
         let mut conversation = None;
@@ -592,6 +612,7 @@ impl Runner {
                 ..RunEvent::default()
             });
             runner.active.lock().unwrap().remove(&agent_id);
+        super::local_slots::give_back(&agent_id);
             log.hub.emit("agent-run", &finished);
             // The agents that come after this one.
             team::on_finished(&log.root, &finished, &agent_name);

@@ -496,8 +496,20 @@ pub fn finished(plan: &Plan) -> bool {
 /// else changing files at the same time, since the whole team works in one
 /// folder.
 pub fn ready(plan: &Plan) -> Vec<String> {
+    ready_with(plan, crate::agents::local_slots::free())
+}
+
+/// `ready`, with `local_free` runs on local models still allowed to start:
+/// they take turns on the one machine (see local_slots.rs).
+pub fn ready_with(plan: &Plan, mut local_free: u32) -> Vec<String> {
     let status: HashMap<&str, TaskStatus> = plan.tasks.iter().map(|task| (task.key.as_str(), task.status)).collect();
     let writes = |task: &PlannedTask| agent_of(plan, task).is_some_and(|agent| agent.autonomy != Autonomy::Read);
+    let local = |task: &PlannedTask| {
+        agent_of(plan, task).is_some_and(|agent| {
+            agent.engine == crate::agents::spec::Engine::OpenCode
+                && agent.model.trim().starts_with(crate::agents::spec::LOCAL_PROVIDER)
+        })
+    };
     let mut busy: HashSet<&str> = HashSet::new();
     let mut writing = false;
     for task in plan.tasks.iter().filter(|task| task.status == TaskStatus::Running) {
@@ -509,6 +521,12 @@ pub fn ready(plan: &Plan) -> Vec<String> {
         let unblocked = task.depends_on.iter().all(|dep| status.get(dep.as_str()).is_none_or(|status| settled(*status)));
         if !unblocked || busy.contains(task.agent.as_str()) || (writes(task) && writing) {
             continue;
+        }
+        if local(task) {
+            if local_free == 0 {
+                continue;
+            }
+            local_free -= 1;
         }
         busy.insert(task.agent.as_str());
         writing |= writes(task);
@@ -857,6 +875,25 @@ pub(super) mod tests {
         assert!(!finished(&plan));
         plan.tasks[0].status = TaskStatus::Dropped;
         assert_eq!(ready(&plan), ["b"]);
+    }
+
+    /// Tasks on local models take turns with every other local run.
+    #[test]
+    fn local_models_take_turns() {
+        let local = |key: &str| PlannedAgent {
+            engine: crate::agents::spec::Engine::OpenCode,
+            model: "ollama/qwen3:4b-ctx32k".into(),
+            ..agent(key, Autonomy::Read)
+        };
+        // As it is, not sanitized: the test catalog has no OpenCode.
+        let plan = Plan {
+            agents: vec![local("a"), local("b"), agent("c", Autonomy::Read)],
+            tasks: vec![task("one", "a", &[]), task("two", "b", &[]), task("three", "c", &[])],
+        };
+        assert_eq!(ready_with(&plan, 1), ["one", "three"]);
+        assert_eq!(ready_with(&plan, 2), ["one", "two", "three"]);
+        // All slots taken (by a run outside this plan, say): only the others.
+        assert_eq!(ready_with(&plan, 0), ["three"]);
     }
 
     #[test]

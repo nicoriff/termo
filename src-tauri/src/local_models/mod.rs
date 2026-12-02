@@ -84,6 +84,7 @@ pub fn program_dir() -> Option<std::path::PathBuf> {
 pub fn apply(config: &crate::config::schema::AppConfig) {
     *program_dir_slot().write().unwrap_or_else(|poisoned| poisoned.into_inner()) = config.ollama_dir.trim().to_string();
     models_dir::set_configured(&config.ollama_models_dir);
+    crate::agents::local_slots::set_limit(config.local_max_concurrent);
     let host = normalize_host(&config.ollama_host);
     let changed = {
         let mut slot = host_slot().write().unwrap_or_else(|poisoned| poisoned.into_inner());

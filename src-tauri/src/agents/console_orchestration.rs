@@ -107,7 +107,7 @@ and edit it. Show the user the plan and its cost, and run it with run_orchestrat
                 "properties": {
                     "request": { "type": "string", "description": "The work, with everything the orchestrator needs: it doesn't see this conversation." },
                     "folder": { "type": "string", "description": "The project's folder, as an absolute path (usually this console's working directory). The agents work there." },
-                    "engine": { "type": "string", "enum": ["claude", "codex", "gemini", "copilot", "grok"], "description": "Whose CLI plans and supervises. Optional: the first one installed." },
+                    "engine": { "type": "string", "enum": ["claude", "codex", "gemini", "copilot", "grok", "opencode"], "description": "Whose CLI plans and supervises. Optional: the first one installed." },
                     "ask_user": { "type": "string", "enum": ["never", "essential", "unsure"], "description": "When its agents ask the user something while they work: never (they decide alone and say what they assumed), essential (only for decisions that are the user's and change the result) or unsure (whenever there's more than one reasonable way). Optional: the user's default. Set it only when the user said how they want it." },
                 },
                 "required": ["request", "folder"],
@@ -251,6 +251,7 @@ fn engine_name(engine: Engine) -> &'static str {
         Engine::Gemini => "Gemini CLI",
         Engine::Copilot => "Copilot CLI",
         Engine::Grok => "Grok CLI",
+        Engine::OpenCode => "OpenCode",
     }
 }
 

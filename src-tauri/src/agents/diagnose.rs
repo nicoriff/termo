@@ -116,6 +116,8 @@ fn provider_of(engine: Engine) -> Provider {
         Engine::Gemini => Provider::Google,
         Engine::Copilot => Provider::Github,
         Engine::Grok => Provider::Xai,
+        // Any provider: "CLI", without naming one it may not be.
+        Engine::OpenCode => Provider::Local,
     }
 }
 

@@ -123,7 +123,11 @@ pub fn start(hub: Hub, runner: Arc<Runner>) {
 
             // Git hooks' requests, and other agents' (a finished run's
             // followers, messages); a busy agent's wait for its run to end.
-            for (id, requests) in queue::take(&queue::dir_for(&root), |id| runner.is_running(id)) {
+            // A run on a local model waits for a free slot (local_slots.rs).
+            let waits_for_slot = |id: &str| {
+                super::local_slots::full() && agents.iter().any(|spec| spec.id == id && super::spec::is_local_model(spec))
+            };
+            for (id, requests) in queue::take(&queue::dir_for(&root), |id| runner.is_running(id) || waits_for_slot(id)) {
                 let Some(spec) = agents.iter().find(|spec| spec.id == id) else { continue };
                 let (trigger, context, link) = queue::merge(&requests);
                 let still_wanted = match trigger {
@@ -139,6 +143,10 @@ pub fn start(hub: Hub, runner: Arc<Runner>) {
 
             for spec in &agents {
                 if !spec.enabled || runner.is_running(&spec.id) {
+                    continue;
+                }
+                // Due, but its turn on the local model hasn't come: next tick.
+                if super::spec::is_local_model(spec) && super::local_slots::full() {
                     continue;
                 }
                 if agent_next_run(&root, spec).is_some_and(|due| due <= now) {

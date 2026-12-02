@@ -28,7 +28,8 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 /// Room over the estimate, so a plan that goes a little over isn't stopped.
 const BUDGET_MARGIN: f64 = 1.3;
 
-pub const ENGINES: [Engine; 5] = [Engine::Claude, Engine::Codex, Engine::Gemini, Engine::Copilot, Engine::Grok];
+pub const ENGINES: [Engine; 6] =
+    [Engine::Claude, Engine::Codex, Engine::Gemini, Engine::Copilot, Engine::Grok, Engine::OpenCode];
 
 pub fn engine_name(engine: Engine) -> &'static str {
     match engine {
@@ -37,6 +38,7 @@ pub fn engine_name(engine: Engine) -> &'static str {
         Engine::Gemini => "gemini",
         Engine::Copilot => "copilot",
         Engine::Grok => "grok",
+        Engine::OpenCode => "opencode",
     }
 }
 
@@ -71,6 +73,7 @@ pub fn describe_catalog(catalog: &Catalog) -> String {
             Engine::Gemini => "Gemini CLI (Google)",
             Engine::Copilot => "GitHub Copilot CLI (billed per request, no token price)",
             Engine::Grok => "Grok (xAI)",
+            Engine::OpenCode => "OpenCode (any provider; ollama/* models run on this computer: free, but slow, and one at a time, so only for short, simple tasks)",
         };
         text.push_str(&format!("- engine \"{}\" — {provider}\n", engine_name(entry.engine)));
         if entry.models.is_empty() {
@@ -96,7 +99,7 @@ fn agent_schema() -> serde_json::Value {
             "name": { "type": "string" },
             "icon": { "type": "string" },
             "specialty": { "type": "string" },
-            "engine": { "type": "string", "enum": ["claude", "codex", "gemini", "copilot", "grok"] },
+            "engine": { "type": "string", "enum": ["claude", "codex", "gemini", "copilot", "grok", "opencode"] },
             "model": { "type": "string" },
             "whyModel": { "type": "string" },
             "autonomy": { "type": "string", "enum": ["read", "edit", "run"] },

@@ -106,16 +106,36 @@ pub fn price_of(engine: Engine, model: &str) -> Option<Price> {
     if id.is_empty() {
         return None;
     }
+    if engine == Engine::OpenCode {
+        return opencode_price(id);
+    }
     let (table, aliases): (&[(&str, Price)], &[(&str, &str)]) = match engine {
         Engine::Claude => (CLAUDE, CLAUDE_ALIASES),
         Engine::Codex => (CODEX, &[]),
         Engine::Gemini => (GEMINI, GEMINI_ALIASES),
         // Grok's token prices aren't in here: its runs report what they
         // cost, and a plan with it shows no estimate.
-        Engine::Copilot | Engine::Grok => return None,
+        Engine::Copilot | Engine::Grok | Engine::OpenCode => return None,
     };
     let id = aliases.iter().find(|(alias, _)| *alias == id).map_or(id, |(_, full)| *full);
     lookup(table, id)
+}
+
+/// OpenCode names a model with its provider (`anthropic/claude-…`): the
+/// provider's price for it. This computer's models and OpenCode Zen's free
+/// ones cost nothing.
+fn opencode_price(id: &str) -> Option<Price> {
+    let (provider, model) = id.split_once('/')?;
+    if provider == "ollama" || (provider == "opencode" && model.ends_with("-free")) {
+        return Some(Price { input: 0.0, output: 0.0 });
+    }
+    let engine = match provider {
+        "anthropic" => Engine::Claude,
+        "openai" => Engine::Codex,
+        "google" => Engine::Gemini,
+        _ => return None,
+    };
+    price_of(engine, model)
 }
 
 /// What `tokens_in` + `tokens_out` cost at `price`, in USD.
@@ -133,6 +153,15 @@ mod tests {
         assert_eq!(price_of(Engine::Codex, "gpt-5.4"), Some(price(2.50, 15.0)));
         assert_eq!(price_of(Engine::Claude, "claude-opus-5-5"), Some(price(4.0, 20.0)));
         assert_eq!(price_of(Engine::Claude, "claude-opus-5"), Some(price(5.0, 25.0)));
+    }
+
+    #[test]
+    fn opencode_prices_by_provider_and_local_is_free() {
+        assert_eq!(price_of(Engine::OpenCode, "ollama/qwen3:4b-ctx32k"), Some(price(0.0, 0.0)));
+        assert_eq!(price_of(Engine::OpenCode, "opencode/deepseek-v4.1-flash-free"), Some(price(0.0, 0.0)));
+        assert_eq!(price_of(Engine::OpenCode, "openai/gpt-5.4-mini"), Some(price(0.75, 4.50)));
+        assert_eq!(price_of(Engine::OpenCode, "openrouter/some-model"), None);
+        assert_eq!(price_of(Engine::OpenCode, "no-provider"), None);
     }
 
     #[test]

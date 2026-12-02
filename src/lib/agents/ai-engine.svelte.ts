@@ -2,7 +2,7 @@ import type { AgentEngine } from "$lib/core/agents-client";
 import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
 
 /** Every engine that can answer, the order they're offered in. */
-const ENGINES: AgentEngine[] = ["claude", "codex", "gemini", "copilot", "grok"];
+const ENGINES: AgentEngine[] = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
 
 /** The ones whose CLI holds the model to the shape asked for. The others get
  * it in the prompt, and Termo checks what comes back (see agents/draft.rs). */
