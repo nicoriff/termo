@@ -1800,7 +1800,7 @@ export const es = {
     aiEngine: {
       label: "Motor de IA",
       checked: "{engine} no garantiza el formato de su respuesta: Termo la revisa y se la vuelve a pedir una vez si no sirve. Puede fallar más que con Claude Code o Codex.",
-      none: "Para usar la IA hace falta tener instalado algún agente (Claude Code, Codex, Gemini CLI, Copilot CLI o Grok).",
+      none: "Para usar la IA hace falta tener instalado algún agente (Claude Code, Codex, Gemini CLI, Copilot CLI, Grok u OpenCode).",
     },
     title: "Agentes",
     new: "Nuevo agente",
@@ -2134,7 +2134,7 @@ export const es = {
         label: "Carpetas de solo lectura",
         add: "Agregar carpeta",
         remove: "Quitar carpeta",
-        hint: "Sus agentes pueden leerlas pero no cambiarlas. Valen para las tareas que empiezan desde ahora. No llegan a los agentes de Grok ni a los de Copilot que editan. Un agente que ejecuta comandos podría escribir en ellas desde la terminal.",
+        hint: "Sus agentes pueden leerlas pero no cambiarlas. Valen para las tareas que empiezan desde ahora. No llegan a los agentes de Grok ni de OpenCode, ni a los de Copilot que editan. Un agente que ejecuta comandos podría escribir en ellas desde la terminal.",
         dialogHint: "Opcional. Otras carpetas que sus agentes pueden leer pero no cambiar, como otro repositorio de referencia. Se pueden cambiar después.",
       },
       askLevel: {
@@ -2755,7 +2755,7 @@ export const es = {
         askUserHint: "Cuando se encuentra con una decisión que te corresponde a vos, te pregunta y espera tu respuesta en vez de suponer. Solo en las corridas que arrancás vos, a mano o desde una consola (ahí la pregunta también le llega a esa consola); en las que arrancan solas —por horario, cambios, git, webhook u otro agente— decide por su cuenta. Si no respondés a tiempo, decide solo y dice qué asumió.",
         consoles: "Desde tus consolas",
         fromConsoles: "Disponible desde las consolas",
-        fromConsolesHint: "Las consolas de Claude Code, Codex o Copilot que abras desde Termo pueden pedirle cosas y esperar su respuesta (también las de Gemini CLI, con \"También en consolas abiertas fuera de Termo\" activado en Preferencias). Atiende cada pedido dentro de su rol, con sus propios permisos y en su carpeta. La consola te pide confirmación antes de cada pedido, porque cada uno es una ejecución paga.",
+        fromConsolesHint: "Las consolas de Claude Code, Codex, Copilot u OpenCode que abras desde Termo pueden pedirle cosas y esperar su respuesta (también las de Gemini CLI, con \"También en consolas abiertas fuera de Termo\" activado en Preferencias). Atiende cada pedido dentro de su rol, con sus propios permisos y en su carpeta. La consola te pide confirmación antes de cada pedido, porque cada uno es una ejecución paga.",
         consolesMayRun: "Permitirlo aunque ejecute comandos",
         consolesMayRunHint: "Este agente puede ejecutar comandos en su carpeta. Lo que le pidan desde una consola lo escribe el modelo de esa consola, que puede estar influido por el contenido del proyecto en el que trabaja. Activalo solo si confiás en eso.",
         escalation: "Permitir pedirles a agentes con más permisos",
@@ -2914,7 +2914,7 @@ export const es = {
       },
       orchestration: {
         title: "Orquestación",
-        body: "Describí un desarrollo complejo y un orquestador arma el equipo: reparte las tareas entre agentes de Claude Code, Codex, Gemini CLI, Copilot CLI o Grok, cada uno con su modelo. Ves el plan y su costo, y nada se ejecuta hasta que lo aprobás.",
+        body: "Describí un desarrollo complejo y un orquestador arma el equipo: reparte las tareas entre agentes de Claude Code, Codex, Gemini CLI, Copilot CLI, Grok u OpenCode, cada uno con su modelo, incluso gratuitos en tu propio equipo. Ves el plan y su costo, y nada se ejecuta hasta que lo aprobás.",
       },
       sampleAgent: "Revisor de cambios",
       samplePrompt: "Agregá inicio de sesión con Google, con sus tests",
@@ -3452,7 +3452,7 @@ export const es = {
     },
     marketplace: {
       title: "Marketplace",
-      intro: "Dónde busca Termo los servidores MCP. Lo que encuentres en cualquier fuente se instala igual, en Claude Code, Codex, Gemini CLI, Copilot CLI y Grok.",
+      intro: "Dónde busca Termo los servidores MCP. Lo que encuentres en cualquier fuente se instala igual, en Claude Code, Codex, Gemini CLI, Copilot CLI, Grok y OpenCode.",
       defaultSource: "Fuente por defecto",
       noSetup: "No necesita configuración.",
       smitheryIntro: "Funciona sin key. Con tu propia API key los pedidos van a tu cuenta, y sigue funcionando si Smithery pasa a exigirla.",
@@ -3499,7 +3499,7 @@ export const es = {
       inActivityBarHint: "Sin el botón, el panel se abre con {shortcut}.",
       consoles: "Agentes desde las consolas",
       fromConsoles: "Desde las consolas",
-      fromConsolesHint: "Lo que pueden hacer las consolas de Claude Code, Codex, Copilot y Gemini que abras en Termo. Cada cambio vale para las consolas que abras después.",
+      fromConsolesHint: "Lo que pueden hacer las consolas de Claude Code, Codex, Copilot, Gemini y OpenCode que abras en Termo. Cada cambio vale para las consolas que abras después.",
       consoleAgents: "Usar tus agentes",
       consoleAgentsHint: "Se elige en cada agente: Disponible desde las consolas, en el paso Herramientas.",
       perAgent: "Por agente",
@@ -3537,7 +3537,7 @@ export const es = {
       title: "Modo IA",
       detect: "Activar Modo IA",
       detectHint:
-        "Prende todo lo relacionado con IA: el seguimiento de Claude Code, Codex, Gemini CLI, Copilot CLI y Grok en las pestañas (panel, estados, avisos y sonidos), los agentes y su servidor local, las extensiones y abrirlos desde el “+”. Apagado, Termo es solo una terminal.",
+        "Prende todo lo relacionado con IA: el seguimiento de Claude Code, Codex, Gemini CLI, Copilot CLI, Grok y OpenCode en las pestañas (panel, estados, avisos y sonidos), los agentes y su servidor local, las extensiones y abrirlos desde el “+”. Apagado, Termo es solo una terminal.",
       perAgentHint: "Lo de cada uno (su atajo, sus hooks, la barra de estado y sus sonidos) está en su propia sección, debajo.",
       notices: "Avisos",
       notifyAwaiting: "Notificar cuando necesita tu respuesta",

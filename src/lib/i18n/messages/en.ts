@@ -1801,7 +1801,7 @@ export const en: Messages = {
     aiEngine: {
       label: "AI engine",
       checked: "{engine} doesn't guarantee the format of its answer: Termo checks it and asks once more if it's no use. It can fail more often than with Claude Code or Codex.",
-      none: "Using AI needs one of the agents installed (Claude Code, Codex, Gemini CLI, Copilot CLI or Grok).",
+      none: "Using AI needs one of the agents installed (Claude Code, Codex, Gemini CLI, Copilot CLI, Grok or OpenCode).",
     },
     title: "Agents",
     new: "New agent",
@@ -2135,7 +2135,7 @@ export const en: Messages = {
         label: "Read-only folders",
         add: "Add folder",
         remove: "Remove folder",
-        hint: "Its agents can read them but not change them. They apply to the tasks that start from now on. Grok agents don't get them, nor Copilot agents that edit. An agent that runs commands could still write to them from the terminal.",
+        hint: "Its agents can read them but not change them. They apply to the tasks that start from now on. Grok and OpenCode agents don't get them, nor Copilot agents that edit. An agent that runs commands could still write to them from the terminal.",
         dialogHint: "Optional. Other folders its agents can read but not change, such as another repository to go by. They can be changed later.",
       },
       askLevel: {
@@ -2755,7 +2755,7 @@ export const en: Messages = {
         askUserHint: "When it hits a decision that's yours to make, it asks you and waits for your answer instead of assuming. Only in the runs you start, by hand or from a console (there the question reaches that console too); in the ones that start on their own — a schedule, changes, git, a webhook or another agent — it decides by itself. If you don't answer in time, it decides alone and says what it assumed.",
         consoles: "From your consoles",
         fromConsoles: "Available from consoles",
-        fromConsolesHint: "The Claude Code, Codex or Copilot consoles you open from Termo can ask it things and wait for its answer (Gemini CLI ones too, with \"Also in consoles opened outside Termo\" on in Preferences). It handles each request within its role, with its own permissions and in its own folder. The console asks you to confirm each request first, since each one is a paid run.",
+        fromConsolesHint: "The Claude Code, Codex, Copilot or OpenCode consoles you open from Termo can ask it things and wait for its answer (Gemini CLI ones too, with \"Also in consoles opened outside Termo\" on in Preferences). It handles each request within its role, with its own permissions and in its own folder. The console asks you to confirm each request first, since each one is a paid run.",
         consolesMayRun: "Allow it even though it runs commands",
         consolesMayRunHint: "This agent can run commands in its folder. What a console asks it is written by that console's model, which can be swayed by the project it works in. Turn this on only if you trust that.",
         escalation: "Allow asking agents with more permissions",
@@ -2913,7 +2913,7 @@ export const en: Messages = {
       },
       orchestration: {
         title: "Orchestration",
-        body: "Describe a complex piece of development and an orchestrator builds the team: it hands the tasks to Claude Code, Codex, Gemini CLI, Copilot CLI or Grok agents, each with its own model. You see the plan and its cost, and nothing runs until you approve it.",
+        body: "Describe a complex piece of development and an orchestrator builds the team: it hands the tasks to Claude Code, Codex, Gemini CLI, Copilot CLI, Grok or OpenCode agents, each with its own model, including free ones on your own computer. You see the plan and its cost, and nothing runs until you approve it.",
       },
       sampleAgent: "Change reviewer",
       samplePrompt: "Add Google sign-in, with its tests",
@@ -3449,7 +3449,7 @@ export const en: Messages = {
     },
     marketplace: {
       title: "Marketplace",
-      intro: "Where Termo searches for MCP servers. Whatever you find in any source installs the same way, into Claude Code, Codex, Gemini CLI, Copilot CLI and Grok.",
+      intro: "Where Termo searches for MCP servers. Whatever you find in any source installs the same way, into Claude Code, Codex, Gemini CLI, Copilot CLI, Grok and OpenCode.",
       defaultSource: "Default source",
       noSetup: "Nothing to set up.",
       smitheryIntro: "It works without a key. With your own API key the requests go to your account, and it keeps working if Smithery starts requiring one.",
@@ -3496,7 +3496,7 @@ export const en: Messages = {
       inActivityBarHint: "Without the button, the panel opens with {shortcut}.",
       consoles: "Agents from consoles",
       fromConsoles: "From consoles",
-      fromConsolesHint: "What the Claude Code, Codex, Copilot and Gemini consoles you open in Termo can do. Each change applies to consoles you open afterwards.",
+      fromConsolesHint: "What the Claude Code, Codex, Copilot, Gemini and OpenCode consoles you open in Termo can do. Each change applies to consoles you open afterwards.",
       consoleAgents: "Use your agents",
       consoleAgentsHint: "Chosen on each agent: Available from consoles, in the Tools step.",
       perAgent: "Per agent",
@@ -3534,7 +3534,7 @@ export const en: Messages = {
       title: "AI Mode",
       detect: "Turn on AI Mode",
       detectHint:
-        "Turns on everything AI: tracking Claude Code, Codex, Gemini CLI, Copilot CLI and Grok in tabs (panel, states, notices and sounds), agents and their local server, extensions and opening them from the “+”. Off, Termo is just a terminal.",
+        "Turns on everything AI: tracking Claude Code, Codex, Gemini CLI, Copilot CLI, Grok and OpenCode in tabs (panel, states, notices and sounds), agents and their local server, extensions and opening them from the “+”. Off, Termo is just a terminal.",
       perAgentHint: "What belongs to each one (its shortcut, its hooks, the status bar and its sounds) is in its own section, below.",
       notices: "Notifications",
       notifyAwaiting: "Notify when it needs your input",
