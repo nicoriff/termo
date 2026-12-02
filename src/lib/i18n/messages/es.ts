@@ -659,6 +659,10 @@ export const es = {
     cancel: "Cancelar",
     start: "Iniciar Ollama",
     starting: "Iniciando…",
+    stop: "Detener Ollama",
+    stopping: "Deteniendo…",
+    stopHint:
+      "Libera la memoria que usa Ollama. Los agentes con modelos locales no pueden correr hasta que lo vuelvas a iniciar. Vuelve a arrancar solo cuando iniciás sesión.",
     stopped: "Ollama está instalado pero no está corriendo.",
     running: "Ollama {version} funcionando",
     remote: "Usando el Ollama de {host}. Instalar, iniciar y mover modelos se hace en ese equipo.",

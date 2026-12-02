@@ -468,6 +468,7 @@ pub fn run() {
             commands::local_model_commands::local_install,
             commands::local_model_commands::local_cancel_install,
             commands::local_model_commands::local_start,
+            commands::local_model_commands::local_stop,
             commands::local_model_commands::local_pull,
             commands::local_model_commands::local_cancel_pull,
             commands::local_model_commands::local_delete,

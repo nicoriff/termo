@@ -660,6 +660,10 @@ export const en: Messages = {
     cancel: "Cancel",
     start: "Start Ollama",
     starting: "Starting…",
+    stop: "Stop Ollama",
+    stopping: "Stopping…",
+    stopHint:
+      "Frees the memory Ollama uses. Agents on local models can't run until you start it again. It starts again on its own when you sign in.",
     stopped: "Ollama is installed but not running.",
     running: "Ollama {version} running",
     remote: "Using the Ollama at {host}. Installing, starting and moving models happen on that computer.",

@@ -102,6 +102,16 @@ pub async fn local_start() -> Result<(), String> {
     .await?
 }
 
+/// Stops this computer's Ollama (tray app and server). It starts again with
+/// Windows/macOS login as before, or with `local_start`.
+#[tauri::command]
+pub async fn local_stop() -> Result<(), String> {
+    if !crate::local_models::host_is_local() {
+        return Err(crate::i18n::tr(crate::i18n::Msg::LocalRemoteStop));
+    }
+    off_main(install::stop).await
+}
+
 fn pulls() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
     static PULLS: std::sync::OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = std::sync::OnceLock::new();
     PULLS.get_or_init(Default::default)

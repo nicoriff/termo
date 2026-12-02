@@ -107,6 +107,8 @@ export const localInstallCommand = (): Promise<string> => invoke("local_install_
 export const installOllama = (dir: string): Promise<string> => invoke("local_install", { dir });
 export const cancelOllamaInstall = (): Promise<void> => invoke("local_cancel_install");
 export const startOllama = (): Promise<void> => invoke("local_start");
+/** Stops this computer's Ollama; it starts again at login or with `startOllama`. */
+export const stopOllama = (): Promise<void> => invoke("local_stop");
 export const pullModel = (model: string): Promise<void> => invoke("local_pull", { model });
 export const cancelPull = (model: string): Promise<void> => invoke("local_cancel_pull", { model });
 export const deleteModel = (model: string): Promise<void> => invoke("local_delete", { model });

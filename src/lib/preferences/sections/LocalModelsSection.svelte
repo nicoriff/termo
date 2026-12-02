@@ -27,6 +27,7 @@
     setModelContext,
     setModelsDir,
     startOllama,
+    stopOllama,
     type CatalogEntry,
     type Disk,
     type Hardware,
@@ -78,6 +79,7 @@
   let linuxCommand = $state("");
   let copied = $state(false);
   let starting = $state(false);
+  let stopping = $state(false);
 
   // Downloads under way, by model.
   let pulls = $state<Record<string, PullProgress>>({});
@@ -186,6 +188,19 @@
       error = String(err);
     } finally {
       starting = false;
+      await refresh();
+    }
+  }
+
+  async function stop(): Promise<void> {
+    error = "";
+    stopping = true;
+    try {
+      await stopOllama();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      stopping = false;
       await refresh();
     }
   }
@@ -408,6 +423,16 @@
       <div class="state">
         <span class="dot ok"></span>
         <span>{t("localModels.running", { version: status.version ?? "" })}</span>
+        {#if status.local && status.program}
+          <button
+            class="action-btn"
+            disabled={stopping || Object.keys(pulls).length > 0}
+            title={t("localModels.stopHint")}
+            onclick={stop}
+          >
+            {stopping ? t("localModels.stopping") : t("localModels.stop")}
+          </button>
+        {/if}
       </div>
     </section>
   {/if}
