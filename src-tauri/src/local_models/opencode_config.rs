@@ -41,14 +41,20 @@ fn label(model: &LocalModel) -> String {
     }
 }
 
-/// The config: the provider, with the models an agent can use.
+/// The config: the provider, with the models an agent can use — the ones
+/// that take tools and were prepared with a context of their own. A model
+/// as downloaded runs with Ollama's default context (4k on a small card),
+/// which OpenCode's instructions alone overflow; listing it with the
+/// model's maximum would make OpenCode count on room that isn't there.
 pub fn config(host: &str, models: &[LocalModel]) -> Value {
     let mut listed = Map::new();
     for model in models.iter().filter(|model| model.tools) {
-        let mut entry = json!({ "name": label(model), "tool_call": true });
-        if let Some(context) = model.context.map(u64::from).or(model.max_context) {
-            entry["limit"] = json!({ "context": context, "output": 8192.min(context / 2) });
-        }
+        let Some(context) = model.context.map(u64::from) else { continue };
+        let entry = json!({
+            "name": label(model),
+            "tool_call": true,
+            "limit": { "context": context, "output": 8192.min(context / 2) },
+        });
         listed.insert(model.name.clone(), entry);
     }
     json!({
@@ -139,7 +145,10 @@ mod tests {
 
     #[test]
     fn only_models_with_tools_are_listed() {
-        let value = config("http://localhost:11434/", &[model("qwen3:4b-ctx32k", true), model("llava:7b", false)]);
+        let value = config(
+            "http://localhost:11434/",
+            &[model("qwen3:4b-ctx32k", true), model("qwen3:4b", true), model("llava:7b-ctx32k", false)],
+        );
         let provider = &value["provider"]["ollama"];
         assert_eq!(provider["options"]["baseURL"], "http://localhost:11434/v1");
         let models = provider["models"].as_object().unwrap();

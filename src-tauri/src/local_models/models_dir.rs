@@ -245,9 +245,6 @@ pub fn cancel() {
     CANCEL.store(true, Ordering::Relaxed);
 }
 
-/// Ollama's two folders inside the models folder.
-const PARTS: [&str; 2] = ["blobs", "manifests"];
-
 /// Makes `to` the models folder. With `move_existing`, the models already
 /// downloaded go along: copied and checked one by one, and only once Ollama
 /// lists the same models from the new place are the old copies deleted. If
@@ -277,6 +274,11 @@ fn run_relocate(app: &tauri::AppHandle, to: &str, move_existing: bool) -> Result
     if same_dir(&from, &to) {
         return Ok(to.display().to_string());
     }
+    // One inside the other: copying would walk into its own copies, and
+    // cleaning up would delete what it just made.
+    if to.starts_with(&from) || from.starts_with(&to) {
+        return Err(tr(Msg::LocalMoveFailed(&to.display().to_string())));
+    }
     let host = super::host();
     let was_running = super::ollama::version(&host).is_some();
     let before: Vec<String> = if was_running {
@@ -297,27 +299,33 @@ fn run_relocate(app: &tauri::AppHandle, to: &str, move_existing: bool) -> Result
     report("stopping", 0, 0);
     super::install::stop();
 
-    let copied = if move_existing && needed > 0 {
-        match copy_models(&from, &to, &report) {
-            Ok(files) => files,
-            Err(err) => {
-                // Nothing changed yet but the copies: drop them, start again.
-                for part in PARTS {
-                    let _ = fs::remove_dir_all(to.join(part));
-                }
-                if was_running {
-                    let _ = super::install::start();
-                }
-                return Err(err);
-            }
+    let mut copied: Vec<PathBuf> = Vec::new();
+    // Undoes the copy: only the files it made, whatever else `to` holds.
+    let drop_copies = |copied: &[PathBuf]| {
+        for relative in copied {
+            let _ = fs::remove_file(to.join(relative));
         }
-    } else {
-        Vec::new()
+        remove_empty_dirs_below(&to);
     };
+    if move_existing && needed > 0 {
+        if let Err(err) = copy_models(&from, &to, &mut copied, &report) {
+            drop_copies(&copied);
+            if was_running {
+                let _ = super::install::start();
+            }
+            return Err(err);
+        }
+    }
 
     report("starting", 0, 0);
     let to_text = to.display().to_string();
-    set_user_variable(Some(&to_text)).map_err(|err| tr(Msg::LocalMoveFailed(&err)))?;
+    if let Err(err) = set_user_variable(Some(&to_text)) {
+        drop_copies(&copied);
+        if was_running {
+            let _ = super::install::start();
+        }
+        return Err(tr(Msg::LocalMoveFailed(&err)));
+    }
     set_configured(&to_text);
     let restarted = super::install::start();
     let lost: Vec<String> = match &restarted {
@@ -333,6 +341,7 @@ fn run_relocate(app: &tauri::AppHandle, to: &str, move_existing: bool) -> Result
         let _ = set_user_variable(previous.as_deref());
         set_configured(previous.as_deref().unwrap_or(""));
         super::install::stop();
+        drop_copies(&copied);
         if was_running {
             let _ = super::install::start();
         }
@@ -347,9 +356,9 @@ fn run_relocate(app: &tauri::AppHandle, to: &str, move_existing: bool) -> Result
         for relative in &copied {
             let _ = fs::remove_file(from.join(relative));
         }
-        for part in PARTS {
-            remove_empty_dirs(&from.join(part));
-        }
+        remove_empty_dirs_below(&from);
+        // The folder itself too, when nothing else was in it.
+        let _ = fs::remove_dir(&from);
     }
     report("done", 0, 0);
     Ok(to_text)
@@ -379,13 +388,18 @@ fn files_under(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Copies the models' files, checking each blob against the hash in its
-/// own name. Returns the files copied, relative to the folder.
-fn copy_models(from: &Path, to: &Path, report: &dyn Fn(&'static str, u64, u64)) -> Result<Vec<PathBuf>, String> {
+/// Copies everything in the models folder (blobs, manifests and whatever
+/// else this Ollama keeps there), checking each blob against the hash in
+/// its own name. `copied` gets each file once it's written, relative to the
+/// folder, so a failure can take back exactly those.
+fn copy_models(
+    from: &Path,
+    to: &Path,
+    copied: &mut Vec<PathBuf>,
+    report: &dyn Fn(&'static str, u64, u64),
+) -> Result<(), String> {
     let mut files = Vec::new();
-    for part in PARTS {
-        files_under(from, &from.join(part), &mut files);
-    }
+    files_under(from, from, &mut files);
     let total: u64 = files.iter().map(|file| fs::metadata(from.join(file)).map(|m| m.len()).unwrap_or(0)).sum();
     let mut done: u64 = 0;
     for relative in &files {
@@ -397,6 +411,7 @@ fn copy_models(from: &Path, to: &Path, report: &dyn Fn(&'static str, u64, u64)) 
             fs::create_dir_all(parent).map_err(|err| tr(Msg::LocalMoveFailed(&err.to_string())))?;
         }
         let expected = expected_hash(relative);
+        copied.push(relative.clone());
         let hash = copy_file(&source, &target, expected.is_some(), &mut |bytes| {
             done += bytes;
             report("copying", done, total);
@@ -408,7 +423,7 @@ fn copy_models(from: &Path, to: &Path, report: &dyn Fn(&'static str, u64, u64)) 
         }
     }
     report("verifying", total, total);
-    Ok(files)
+    Ok(())
 }
 
 /// The hash a blob's name promises ("sha256-<hex>"), if it's a blob.
@@ -445,15 +460,16 @@ fn copy_file(source: &Path, target: &Path, hash: bool, progress: &mut dyn FnMut(
     Ok(hasher.map(|hasher| hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect()))
 }
 
-fn remove_empty_dirs(dir: &Path) {
+/// Removes the empty folders inside `dir` (never `dir` itself).
+fn remove_empty_dirs_below(dir: &Path) {
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.flatten() {
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                remove_empty_dirs(&entry.path());
+                remove_empty_dirs_below(&entry.path());
+                let _ = fs::remove_dir(entry.path());
             }
         }
     }
-    let _ = fs::remove_dir(dir);
 }
 
 #[cfg(test)]
@@ -485,12 +501,19 @@ mod tests {
         let hex = "b221d9dbb083a7f33428d7c2a3c3198ae925614d70210e28716ccaa7cd4ddb79";
         fs::write(from.join("blobs").join(format!("sha256-{hex}")), "hola").unwrap();
         fs::write(from.join("manifests/registry.ollama.ai/library/m/latest"), "{}").unwrap();
-        let files = copy_models(&from, &to, &|_, _, _| {}).unwrap();
-        assert_eq!(files.len(), 2);
+        // Ollama 0.40 keeps more than blobs and manifests: all of it goes.
+        fs::create_dir_all(from.join("metadata")).unwrap();
+        fs::write(from.join("metadata/state.json"), "{}").unwrap();
+        let mut copied = Vec::new();
+        copy_models(&from, &to, &mut copied, &|_, _, _| {}).unwrap();
+        assert_eq!(copied.len(), 3);
         assert_eq!(fs::read_to_string(to.join("blobs").join(format!("sha256-{hex}"))).unwrap(), "hola");
+        assert!(to.join("metadata/state.json").is_file());
 
         fs::write(from.join("blobs").join(format!("sha256-{hex}")), "chau").unwrap();
-        assert!(copy_models(&from, &dir.join("to2"), &|_, _, _| {}).is_err());
+        let mut copied = Vec::new();
+        assert!(copy_models(&from, &dir.join("to2"), &mut copied, &|_, _, _| {}).is_err());
+        assert!(!copied.is_empty(), "the failed copy is listed, to be taken back");
         let _ = fs::remove_dir_all(&dir);
     }
 }

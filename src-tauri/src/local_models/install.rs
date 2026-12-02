@@ -46,8 +46,15 @@ pub fn cancel() {
 fn usual_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     #[cfg(windows)]
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        dirs.push(PathBuf::from(local).join("Programs").join("Ollama"));
+    {
+        // Where its installer says it put it: covers a folder chosen
+        // outside Termo, which isn't on Termo's PATH until it restarts.
+        if let Some(dir) = installed_location() {
+            dirs.push(dir);
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local).join("Programs").join("Ollama"));
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -57,6 +64,38 @@ fn usual_dirs() -> Vec<PathBuf> {
         }
     }
     dirs
+}
+
+/// The folder Ollama's installer (Inno Setup, per user) recorded.
+#[cfg(windows)]
+fn installed_location() -> Option<PathBuf> {
+    use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    // Ollama's AppId, as its installer registers it.
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{44E83376-CE68-45EB-8FC1-393500EB558C}_is1";
+    let wide = |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (key, value) = (wide(KEY), wide("InstallLocation"));
+    let mut buffer = vec![0u16; 1024];
+    let mut size = (buffer.len() * 2) as u32;
+    // SAFETY: NUL-terminated strings; `buffer` holds `size` bytes.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    let dir = String::from_utf16_lossy(&buffer[..len]);
+    let dir = dir.trim().trim_end_matches('\\');
+    (!dir.is_empty()).then(|| PathBuf::from(dir))
 }
 
 /// Ollama's command-line program, when this computer has it.
@@ -124,6 +163,14 @@ pub fn start() -> Result<(), String> {
     }
     if let Some(dir) = program.parent() {
         command.current_dir(dir);
+        // The tray app starts its server as plain `ollama`, found on the
+        // PATH. Termo's PATH is from before Ollama was installed (its own
+        // installer prepends the folder the same way when it starts it).
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let dirs = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&inherited));
+        if let Ok(path) = std::env::join_paths(dirs) {
+            command.env("PATH", path);
+        }
     }
     command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     crate::mux::detach(&mut command).map_err(|err| tr(Msg::LocalOllamaStartFailed(&err.to_string())))?;

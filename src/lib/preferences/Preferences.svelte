@@ -17,6 +17,7 @@
   import AiNotificationsSection from "./sections/AiNotificationsSection.svelte";
   import AiAgentsSection from "./sections/AiAgentsSection.svelte";
   import AiCompanionSection from "./sections/AiCompanionSection.svelte";
+  import LocalModelsSection from "./sections/LocalModelsSection.svelte";
   import MarketplaceSection from "./sections/MarketplaceSection.svelte";
   import { listen } from "@tauri-apps/api/event";
   import AiToolSection from "./sections/AiToolSection.svelte";
@@ -44,6 +45,7 @@
     | "ai-notifications"
     | "ai-agents"
     | "ai-companion"
+    | "local-models"
     | "marketplace"
     | `ai-tool-${ToolId}`
     | "mac"
@@ -92,6 +94,7 @@
         { id: "ai-notifications", label: "preferences.sidebar.aiNotifications" },
         { id: "ai-agents", label: "preferences.sidebar.aiAgents" },
         { id: "ai-companion", label: "preferences.sidebar.aiCompanion" },
+        { id: "local-models", label: "preferences.sidebar.localModels" },
         // Each agent CLI's own settings: its tab, hooks, status bar and sounds.
         ...TOOL_IDS.map((tool) => ({ id: `ai-tool-${tool}` as const, name: TOOL_DISPLAY_NAMES[tool], tool })),
       ],
@@ -154,6 +157,9 @@
       } else if (event.payload === "status-bar") {
         selected = "status-bar";
         expanded = { ...expanded, appearance: true };
+      } else if (event.payload === "local-models") {
+        selected = "local-models";
+        expanded = { ...expanded, "ai-mode": true };
       } else if (event.payload === "prompt") {
         selected = "prompt";
         expanded = { ...expanded, integrations: true };
@@ -275,6 +281,8 @@
         <AiAgentsSection />
       {:else if selected === "ai-companion"}
         <AiCompanionSection />
+      {:else if selected === "local-models"}
+        <LocalModelsSection />
       {:else if selected === "marketplace"}
         <MarketplaceSection />
       {:else if selected.startsWith("ai-tool-")}
