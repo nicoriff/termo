@@ -56,7 +56,9 @@ fn codex_overrides(url: &str) -> [String; 3] {
 
 /// The stand-in for `tool` as a POSIX script: macOS, Linux, and Git Bash on
 /// Windows.
-fn sh_script(tool: &str, url: &str) -> String {
+/// `lead`: what goes before the user's own arguments every time (see
+/// `codex_lead`).
+fn sh_script(tool: &str, url: &str, lead: &str) -> String {
     let with_server = match tool {
         "claude" => format!(
             "if [ -n \"${{{MCP_FILE_VAR}:-}}\" ] && [ -f \"${MCP_FILE_VAR}\" ]; then\n  \
@@ -67,7 +69,7 @@ fn sh_script(tool: &str, url: &str) -> String {
         "codex" => {
             let overrides: String = codex_overrides(url).iter().map(|value| format!(" -c '{value}'")).collect();
             format!(
-                "if [ -n \"${{{AUTH_VAR}:-}}\" ] && [ -f \"${{{MCP_FILE_VAR}:-}}\" ]; then\n  exec codex{overrides} \"$@\"\nfi\n"
+                "if [ -n \"${{{AUTH_VAR}:-}}\" ] && [ -f \"${{{MCP_FILE_VAR}:-}}\" ]; then\n  exec codex{lead}{overrides} \"$@\"\nfi\n"
             )
         }
         _ => format!(
@@ -93,7 +95,7 @@ fn sh_script(tool: &str, url: &str) -> String {
          # Still this file: there's no real one to start.\n\
          if [ -n \"$real\" ] && [ \"$real\" -ef \"$0\" ]; then\n  exit 127\nfi\n\
          {with_server}\
-         exec {tool} \"$@\"\n"
+         exec {tool}{lead} \"$@\"\n"
     )
 }
 
@@ -101,7 +103,7 @@ fn sh_script(tool: &str, url: &str) -> String {
 /// (which runs Codex and Copilot CLI through npm's own .cmd anyway). No
 /// parenthesised blocks: a folder named with one would close them.
 #[cfg(windows)]
-fn cmd_script(tool: &str, dir: &str, url: &str) -> String {
+fn cmd_script(tool: &str, dir: &str, url: &str, lead: &str) -> String {
     let with_server = match tool {
         "claude" => format!(
             "if not defined {MCP_FILE_VAR} goto plain\r\n\
@@ -116,7 +118,7 @@ fn cmd_script(tool: &str, dir: &str, url: &str) -> String {
                 "if not defined {AUTH_VAR} goto plain\r\n\
                  if not defined {MCP_FILE_VAR} goto plain\r\n\
                  if not exist \"%{MCP_FILE_VAR}%\" goto plain\r\n\
-                 \"%REAL%\"{overrides} %*\r\n"
+                 \"%REAL%\"{lead}{overrides} %*\r\n"
             )
         }
         _ => format!(
@@ -138,7 +140,7 @@ fn cmd_script(tool: &str, dir: &str, url: &str) -> String {
          {with_server}\
          exit /b\r\n\
          :plain\r\n\
-         \"%REAL%\" %*\r\n\
+         \"%REAL%\"{lead} %*\r\n\
          exit /b\r\n\
          :missing\r\n\
          rem cmd.exe's own words for a command that isn't there, once.\r\n\
@@ -171,7 +173,7 @@ fn write(path: &Path, text: &str, executable: bool) -> Result<(), String> {
 }
 
 /// The stand-ins, in `dir`.
-fn install(dir: &Path, url: &str) -> Result<(), String> {
+fn install(dir: &Path, url: &str, codex: &str) -> Result<(), String> {
     #[cfg(windows)]
     let folder = {
         let folder = dir.to_string_lossy().into_owned();
@@ -183,18 +185,29 @@ fn install(dir: &Path, url: &str) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
     write(&dir.join(CLAUDE_SETTINGS), &claude_settings(), false)?;
     for tool in TOOLS {
-        write(&dir.join(tool), &sh_script(tool, url), true)?;
+        let lead = if *tool == "codex" { codex } else { "" };
+        write(&dir.join(tool), &sh_script(tool, url, lead), true)?;
         #[cfg(windows)]
-        write(&dir.join(format!("{tool}.cmd")), &cmd_script(tool, &folder, url), true)?;
+        write(&dir.join(format!("{tool}.cmd")), &cmd_script(tool, &folder, url, lead), true)?;
     }
     Ok(())
+}
+
+/// What a `codex` typed in a console starts with: `--no-daemon` when Codex
+/// has a shared server it would join (see codex_daemon.rs), with a space
+/// ahead; nothing otherwise.
+fn codex_lead() -> String {
+    super::codex_daemon::opt_out().map(|flag| format!(" {flag}")).unwrap_or_default()
 }
 
 /// Gives the shell about to start the user's agents for the CLIs typed in
 /// it: its token and files in `env`, and the stand-ins ahead in its PATH.
 /// Returns the token, to bind to the console once it runs — none when
-/// there's nothing to give (see `shell_extras`), and the shell starts as
-/// always.
+/// there's nothing to give (see `shell_extras`).
+///
+/// With no agents to give, the stand-ins still go ahead when a `codex`
+/// needs keeping off Codex's shared server; each of them, with no token,
+/// starts its CLI exactly as typed. Otherwise the shell starts as always.
 pub fn apply(
     root: &Path,
     global: bool,
@@ -204,12 +217,18 @@ pub fn apply(
     zsh_lines: &mut Vec<String>,
 ) -> Option<String> {
     let extras = console_bridge::shell_extras(root, global);
-    let token = extras.token?;
-    let dir = root.join("console-shims");
-    if install(&dir, &webhook::mcp_url()).is_err() {
-        console_bridge::discard(&token);
+    let codex = codex_lead();
+    if extras.token.is_none() && codex.is_empty() {
         return None;
     }
+    let dir = root.join("console-shims");
+    if install(&dir, &webhook::mcp_url(), &codex).is_err() {
+        if let Some(token) = &extras.token {
+            console_bridge::discard(token);
+        }
+        return None;
+    }
+    let token = extras.token;
     env.extend(extras.env);
     env.push((DIR_VAR, dir.to_string_lossy().into_owned()));
     if cfg!(windows) && super::powershell_keys::is_powershell(shell_path) {
@@ -217,7 +236,7 @@ pub fn apply(
         super::oh_my_posh::append_powershell_command(args, &function);
     }
     zsh_lines.push(ZSH_PATH_LINE.to_string());
-    Some(token)
+    token
 }
 
 #[cfg(test)]
@@ -230,15 +249,30 @@ mod tests {
     /// subcommand still comes after them.
     #[test]
     fn the_servers_arguments_go_first() {
-        let claude = sh_script("claude", URL);
+        let claude = sh_script("claude", URL, "");
         assert!(claude.contains(r#"exec claude --mcp-config "$TERMO_CONSOLE_MCP" --settings "$self/claude-settings.json" "$@""#));
         assert!(claude.contains("MCP_TOOL_TIMEOUT=${MCP_TOOL_TIMEOUT:-3600000}"));
-        let codex = sh_script("codex", URL);
+        let codex = sh_script("codex", URL, "");
         assert!(codex.contains("exec codex -c 'mcp_servers.termo.url=http://127.0.0.1:47821/mcp'"));
         assert!(codex.contains("-c 'mcp_servers.termo.env_http_headers.Authorization=TERMO_CONSOLE_AUTH'"));
         assert!(codex.contains(r#"-c 'mcp_servers.termo.tool_timeout_sec=3600' "$@""#));
-        let copilot = sh_script("copilot", URL);
+        let copilot = sh_script("copilot", URL, "");
         assert!(copilot.contains(r#"exec copilot --additional-mcp-config "@$TERMO_CONSOLE_COPILOT" "$@""#));
+    }
+
+    /// A Codex with a shared server to join is kept off it, with or without
+    /// the user's agents, and before any subcommand the user typed.
+    #[test]
+    fn codex_starts_off_its_shared_server() {
+        let sh = sh_script("codex", URL, " --no-daemon");
+        assert!(sh.contains("exec codex --no-daemon -c 'mcp_servers.termo.url="));
+        assert!(sh.ends_with("exec codex --no-daemon \"$@\"\n"));
+        #[cfg(windows)]
+        {
+            let cmd = cmd_script("codex", r"C:\Users\me\AppData\Roaming\com.ln.termo\agents\console-shims", URL, " --no-daemon");
+            assert!(cmd.contains("\"%REAL%\" --no-daemon -c mcp_servers.termo.url="));
+            assert!(cmd.contains(":plain\r\n\"%REAL%\" --no-daemon %*\r\n"));
+        }
     }
 
     /// Without a token, or with its files gone (the console closed), the
@@ -246,7 +280,7 @@ mod tests {
     #[test]
     fn without_a_token_the_cli_starts_as_typed() {
         for tool in TOOLS {
-            let script = sh_script(tool, URL);
+            let script = sh_script(tool, URL, "");
             assert!(script.starts_with("#!/bin/sh\n"));
             assert!(script.ends_with(&format!("exec {tool} \"$@\"\n")), "{tool}");
             assert!(script.contains("[ -f "), "{tool}");
@@ -265,7 +299,7 @@ mod tests {
     fn the_batch_files_find_the_real_cli_and_never_themselves() {
         let dir = r"C:\Users\me\AppData\Roaming\com.ln.termo\agents\console-shims";
         for tool in TOOLS {
-            let script = cmd_script(tool, dir, URL);
+            let script = cmd_script(tool, dir, URL, "");
             assert!(script.contains(&format!("set \"PATH=%PATH:{dir};=%\"")));
             assert!(script.contains("if /i not \"%%~$PATH:I\"==\"%~f0\""));
             assert!(script.contains("\"%REAL%\" %*"));
@@ -274,17 +308,17 @@ mod tests {
             // A folder with a parenthesis in its name would close a block.
             assert!(!script.lines().any(|line| line.trim_end().ends_with('(')));
         }
-        let claude = cmd_script("claude", dir, URL);
+        let claude = cmd_script("claude", dir, URL, "");
         assert!(claude.contains(&format!("\"%REAL%\" --mcp-config \"%TERMO_CONSOLE_MCP%\" --settings \"{dir}\\claude-settings.json\" %*")));
-        assert!(cmd_script("codex", dir, URL).contains("\"%REAL%\" -c mcp_servers.termo.url=http://127.0.0.1:47821/mcp -c "));
-        assert!(cmd_script("copilot", dir, URL).contains("\"%REAL%\" --additional-mcp-config \"@%TERMO_CONSOLE_COPILOT%\" %*"));
+        assert!(cmd_script("codex", dir, URL, "").contains("\"%REAL%\" -c mcp_servers.termo.url=http://127.0.0.1:47821/mcp -c "));
+        assert!(cmd_script("copilot", dir, URL, "").contains("\"%REAL%\" --additional-mcp-config \"@%TERMO_CONSOLE_COPILOT%\" %*"));
     }
 
     #[test]
     fn the_folder_gets_every_stand_in_and_is_left_alone_when_unchanged() {
         let dir = std::env::temp_dir().join(format!("termo-shims-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        install(&dir, URL).unwrap();
+        install(&dir, URL, "").unwrap();
         for tool in TOOLS {
             assert!(dir.join(tool).is_file());
             #[cfg(windows)]
@@ -296,7 +330,7 @@ mod tests {
             }
         }
         let written = std::fs::metadata(dir.join("claude")).unwrap().modified().unwrap();
-        install(&dir, URL).unwrap();
+        install(&dir, URL, "").unwrap();
         assert_eq!(std::fs::metadata(dir.join("claude")).unwrap().modified().unwrap(), written);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -305,7 +339,7 @@ mod tests {
     #[test]
     fn a_folder_cmd_would_misread_gets_no_stand_ins() {
         let dir = std::env::temp_dir().join("termo-shims-a&b");
-        assert!(install(&dir, URL).is_err());
+        assert!(install(&dir, URL, "").is_err());
         assert!(!dir.exists());
     }
 

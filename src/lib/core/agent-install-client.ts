@@ -9,6 +9,9 @@ export interface AgentInstallInfo {
   npm: string | null;
   /** npm's global folder: where it goes unless another is chosen. */
   defaultDir: string | null;
+  /** The user's own folder (`~/.local`), when npm's global one takes
+   * administrator rights: where it goes instead. */
+  userDir: string | null;
   package: string;
 }
 
@@ -25,9 +28,11 @@ export function agentInstallInfo(tool: ToolId): Promise<AgentInstallInfo> {
   return invoke("agent_cli_install_info", { tool });
 }
 
-/** Installs it with npm, into `dir` when that isn't npm's own folder.
- * Resolves with where the CLI ended up; rejects with why it didn't. */
-export function installAgentCli(tool: ToolId, dir: string | null): Promise<{ path: string }> {
+/** Installs it with npm, into `dir` when that isn't npm's own folder (and
+ * into the user's when npm's takes administrator rights). Resolves with
+ * where the CLI ended up and the folder to remember (null: npm's own);
+ * rejects with why it didn't. */
+export function installAgentCli(tool: ToolId, dir: string | null): Promise<{ path: string; dir: string | null }> {
   return invoke("install_agent_cli", { tool, dir });
 }
 

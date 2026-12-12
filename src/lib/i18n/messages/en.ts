@@ -786,6 +786,9 @@ export const en: Messages = {
     where: "Where to install it",
     defaultDir: "npm's global folder (default)",
     customDir: "Chosen folder",
+    userDir: "Your user folder",
+    userDirNote:
+      "npm's global folder ({dir}) needs administrator rights, so {tool} is installed in your own folder, without sudo. That way it can also update itself. Its commands go in {bin}, which most distributions already have on the PATH.",
     change: "Change…",
     useDefault: "Use the default",
     pickTitle: "Choose the folder to install into",

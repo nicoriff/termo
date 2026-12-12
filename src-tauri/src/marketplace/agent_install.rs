@@ -46,6 +46,9 @@ pub struct InstallInfo {
     pub npm: Option<String>,
     /// npm's global folder: where a package goes unless told otherwise.
     pub default_dir: Option<String>,
+    /// The user's own folder, when npm's global one takes administrator
+    /// rights to write to (see `user_dir`).
+    pub user_dir: Option<String>,
     pub package: String,
 }
 
@@ -54,6 +57,8 @@ pub struct InstallInfo {
 pub struct Installed {
     /// The CLI's executable, as Termo now finds it.
     pub path: String,
+    /// The folder it went to when not npm's own, to remember.
+    pub dir: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -82,12 +87,54 @@ pub fn node_version() -> Option<String> {
 
 pub fn info(target: AgentTarget) -> InstallInfo {
     let npm = npm();
-    let default_dir = npm
-        .as_ref()
-        .and_then(|npm| agent_cli::run(npm, &["config", "get", "prefix"]).ok())
+    let default_dir = npm.as_deref().and_then(global_dir);
+    let user_dir = default_dir.as_deref().and_then(|dir| user_dir(Path::new(dir))).map(|dir| dir.display().to_string());
+    InstallInfo {
+        npm: npm.map(|path| path.display().to_string()),
+        default_dir,
+        user_dir,
+        package: package(target).into(),
+    }
+}
+
+/// npm's global folder (`npm config get prefix`).
+fn global_dir(npm: &Path) -> Option<String> {
+    agent_cli::run(&npm.to_path_buf(), &["config", "get", "prefix"])
+        .ok()
         .map(|output| output.trim().to_string())
-        .filter(|dir| !dir.is_empty());
-    InstallInfo { npm: npm.map(|path| path.display().to_string()), default_dir, package: package(target).into() }
+        .filter(|dir| !dir.is_empty())
+}
+
+/// Where to install instead of npm's global folder `global`, when that one
+/// takes administrator rights: on Linux it's `/usr` with the distribution's
+/// Node.js, and `npm install -g` there fails for want of permission.
+///
+/// Not with sudo: npm advises against it, its install scripts would run as
+/// root, and what it leaves is root's, so the agents couldn't update
+/// themselves afterwards. `~/.local` instead, whose `bin` most distributions
+/// already have on PATH. None on Windows, and whenever `global` can be
+/// written to.
+fn user_dir(global: &Path) -> Option<PathBuf> {
+    if cfg!(windows) || can_write(&global.join("lib").join("node_modules")) {
+        return None;
+    }
+    Some(dirs::home_dir()?.join(".local"))
+}
+
+/// Whether a file can be made in `dir`, or in the nearest folder above it
+/// that exists (npm creates the rest).
+fn can_write(dir: &Path) -> bool {
+    let Some(existing) = dir.ancestors().find(|dir| dir.is_dir()) else {
+        return false;
+    };
+    let probe = existing.join(format!(".termo-write-check-{}", std::process::id()));
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// Where a package installed globally under `dir` leaves its commands: the
@@ -145,7 +192,13 @@ pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -
     };
     report("checking", None);
     let npm = npm().ok_or_else(|| tr(Msg::NpmNotFound))?;
-    let dir = dir.map(checked_dir).transpose()?;
+    // npm's own folder, unless it takes administrator rights: then the
+    // user's (see `user_dir`), which is also what the dialog offered.
+    let dir = match dir {
+        Some(dir) => Some(dir.to_string()),
+        None => global_dir(&npm).and_then(|global| user_dir(Path::new(&global))).map(|dir| dir.display().to_string()),
+    };
+    let dir = dir.as_deref().map(checked_dir).transpose()?;
 
     let mut slot = running().lock().unwrap();
     if slot.is_some() {
@@ -220,6 +273,10 @@ pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -
         let said: Vec<String> =
             tail.lock().unwrap().iter().filter(|line| !line.starts_with("npm http")).cloned().collect();
         let detail = if said.is_empty() { "npm".to_string() } else { said.join("\n") };
+        // A folder the user can't write to: say what to do about it.
+        if said.iter().any(|line| line.contains("EACCES") || line.contains("EPERM")) {
+            return Err(tr(Msg::AgentInstallNoPermission(&detail)));
+        }
         return Err(tr(Msg::AgentInstallFailed(&detail)));
     }
 
@@ -235,7 +292,7 @@ pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -
         bin_search::set_extra_dirs(extra);
     }
     let path = agent_cli::locate(target, None).ok_or_else(|| tr(Msg::AgentInstalledNotFound(tool)))?;
-    Ok(Installed { path: path.display().to_string() })
+    Ok(Installed { path: path.display().to_string(), dir: dir.map(|dir| dir.display().to_string()) })
 }
 
 #[cfg(test)]
@@ -267,6 +324,32 @@ mod tests {
         let checked = checked_dir(&dir.display().to_string()).unwrap();
         assert!(checked.is_dir());
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_written_to_is_told_apart() {
+        let dir = std::env::temp_dir().join(format!("termo-install-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // npm creates lib/node_modules itself: the folder above it decides.
+        assert!(can_write(&dir.join("lib").join("node_modules")));
+        assert!(user_dir(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// With the distribution's Node.js, npm's global folder is root's.
+    #[cfg(unix)]
+    #[test]
+    fn a_global_folder_of_roots_sends_the_install_to_the_users() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("termo-install-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // Root can write anywhere: nothing to tell apart there.
+        if !can_write(&dir) {
+            assert_eq!(user_dir(&dir), dirs::home_dir().map(|home| home.join(".local")));
+        }
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

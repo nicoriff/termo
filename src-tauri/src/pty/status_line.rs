@@ -179,6 +179,12 @@ pub(super) fn write_snapshot(dir: &Path, session: &str, snapshot: &StatusSnapsho
     fs::rename(&tmp, &path)
 }
 
+/// The snapshot last written for `session`, if any.
+pub(super) fn read_snapshot(dir: &Path, session: &str) -> Option<StatusSnapshot> {
+    let text = fs::read_to_string(dir.join(format!("{session}{SNAPSHOT_SUFFIX}"))).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct StatusEvent {

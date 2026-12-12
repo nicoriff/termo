@@ -8,14 +8,18 @@
 //! windows, the turn's token usage and the model's context window. So the
 //! numbers are already on disk — this reads the last one back on every hook
 //! event and records it as that console's snapshot.
+//!
+//! A subagent's events point at the subagent's own rollout. Its plan windows
+//! are the account's, as current as any, but its context is not the
+//! conversation the console shows: from those only the plan is taken.
 
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
 
-use super::status_line::{write_snapshot, StatusSnapshot, UsageWindow};
+use super::status_line::{read_snapshot, write_snapshot, StatusSnapshot, UsageWindow};
 
 /// How much of the end of a rollout to read. A `token_count` event is the
 /// last thing a turn writes, but tool results in between can be large, so
@@ -23,13 +27,7 @@ use super::status_line::{write_snapshot, StatusSnapshot, UsageWindow};
 /// reading a long conversation back in full.
 const TAIL_BYTES: u64 = 512 * 1024;
 
-/// Where Codex keeps its own state — `$CODEX_HOME`, or `~/.codex` when
-/// unset, exactly how `agent_hooks::AgentTool::Codex` resolves it.
-fn codex_home() -> Option<PathBuf> {
-    std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".codex")))
-}
+use super::codex_daemon::codex_home;
 
 /// Refuses a `transcript_path` outside `home`. Codex's own hook mechanism is
 /// the only thing that sets this field today, not a plugin or MCP server —
@@ -54,7 +52,36 @@ pub fn record(dir: &Path, session: &str, payload: &Value) {
     let Some(snapshot) = snapshot_from(payload, &home) else {
         return;
     };
+    let snapshot = if is_main_rollout(payload) {
+        snapshot
+    } else {
+        plan_only(read_snapshot(dir, session), snapshot)
+    };
     let _ = write_snapshot(dir, session, &snapshot);
+}
+
+/// Whether the event's rollout is the main agent's: a rollout is named
+/// after its thread, and the session id is the main agent's thread.
+fn is_main_rollout(payload: &Value) -> bool {
+    let text = |key: &str| payload.get(key).and_then(Value::as_str).filter(|value| !value.is_empty());
+    let (Some(transcript), Some(session)) = (text("transcript_path"), text("session_id")) else {
+        return true;
+    };
+    let name = Path::new(transcript).file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    name.strip_suffix(".jsonl").is_some_and(|stem| stem.ends_with(session))
+}
+
+/// What a subagent's rollout adds to the console's snapshot: the plan.
+fn plan_only(previous: Option<StatusSnapshot>, from_subagent: StatusSnapshot) -> StatusSnapshot {
+    match previous {
+        Some(previous) => StatusSnapshot { plan_windows: from_subagent.plan_windows, ..previous },
+        None => StatusSnapshot {
+            context_used_percentage: None,
+            context_tokens: None,
+            context_window_tokens: None,
+            ..from_subagent
+        },
+    }
 }
 
 fn snapshot_from(payload: &Value, codex_home: &Path) -> Option<StatusSnapshot> {
@@ -185,6 +212,47 @@ mod tests {
         let snapshot = snapshot_from(&payload, &std::env::temp_dir());
         let _ = std::fs::remove_file(&path);
         assert!(snapshot.is_none());
+    }
+
+    /// As Codex 0.177 sends them: the session id is the main agent's thread,
+    /// and a subagent's events point at the subagent's own rollout.
+    #[test]
+    fn tells_the_main_agents_rollout_from_a_subagents() {
+        let session = "01a26b63-0f40-7342-869e-2fc48310d1e8";
+        let main = serde_json::json!({
+            "session_id": session,
+            "transcript_path": format!("D:\\codex\\sessions\\rollout-2026-12-12T14-53-03-{session}.jsonl"),
+        });
+        let subagent = serde_json::json!({
+            "session_id": session,
+            "agent_id": "01a26b63-2691-7350-8b28-2af80e78d952",
+            "transcript_path": "D:\\codex\\sessions\\rollout-2026-12-12T14-53-09-01a26b63-2691-7350-8b28-2af80e78d952.jsonl",
+        });
+        assert!(is_main_rollout(&main));
+        assert!(!is_main_rollout(&subagent));
+    }
+
+    /// The plan is the account's, but the context is the main conversation's.
+    #[test]
+    fn a_subagent_updates_only_the_plan() {
+        let window = |percentage| UsageWindow { percentage, window_minutes: Some(300), resets_at: None };
+        let previous = StatusSnapshot {
+            context_used_percentage: Some(20.0),
+            plan_windows: vec![window(10.0)],
+            ..Default::default()
+        };
+        let from_subagent = StatusSnapshot {
+            context_used_percentage: Some(80.0),
+            plan_windows: vec![window(12.0)],
+            ..Default::default()
+        };
+        let merged = plan_only(Some(previous), from_subagent.clone());
+        assert_eq!(merged.context_used_percentage, Some(20.0));
+        assert_eq!(merged.plan_windows[0].percentage, 12.0);
+        // Before the main agent reported anything, there is no context to show.
+        let alone = plan_only(None, from_subagent);
+        assert_eq!(alone.context_used_percentage, None);
+        assert_eq!(alone.plan_windows[0].percentage, 12.0);
     }
 
     #[test]

@@ -4,6 +4,7 @@
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import type { ToolId } from "$lib/ai-mode/pattern-table";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
+  import { appConfigStore } from "$lib/core/app-config.svelte";
   import { cancelAgentCliInstall, installAgentCli, onAgentInstallProgress } from "$lib/core/agent-install-client";
   import { uiState } from "$lib/core/ui-state.svelte";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
@@ -57,7 +58,10 @@
       states[tool] = "installing";
       line = "";
       try {
-        await installAgentCli(tool, null);
+        // npm's own folder, or the user's when npm's takes administrator
+        // rights: remembered then, so Termo finds it there.
+        const installed = await installAgentCli(tool, null);
+        if (installed.dir) appConfigStore.setAgentInstallDir(tool, installed.dir);
         states[tool] = "done";
       } catch (err) {
         states[tool] = "failed";

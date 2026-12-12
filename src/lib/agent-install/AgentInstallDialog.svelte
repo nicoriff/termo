@@ -71,8 +71,12 @@
   onMount(() => {
     dialogEl?.focus();
     void agentInstallInfo(tool)
-      .then((found) => (info = found))
-      .catch(() => (info = { npm: null, defaultDir: null, package: "" }));
+      .then((found) => {
+        info = found;
+        // npm's own folder takes administrator rights: the user's instead.
+        if (found.userDir) customDir = found.userDir;
+      })
+      .catch(() => (info = { npm: null, defaultDir: null, userDir: null, package: "" }));
     const stop = onAgentInstallProgress((progress) => {
       if (progress.tool !== tool) return;
       stage = progress.stage;
@@ -98,10 +102,11 @@
     lines = [];
     error = "";
     try {
-      installedPath = (await installAgentCli(tool, customDir)).path;
+      const installed = await installAgentCli(tool, customDir);
+      installedPath = installed.path;
       // Remembered so Termo keeps finding it, and its consoles get it on
       // their PATH. npm's own folder needs neither.
-      appConfigStore.setAgentInstallDir(tool, customDir);
+      appConfigStore.setAgentInstallDir(tool, installed.dir);
       screen = "hooks";
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -170,17 +175,25 @@
       </div>
     {:else if screen === "where"}
       <h3>{t("agentInstall.where")}</h3>
+      {@const inUserDir = customDir !== null && customDir === info.userDir}
       <div class="folder">
         <span class="folder-path">{customDir ?? info.defaultDir ?? "npm"}</span>
-        <span class="folder-kind">{t(customDir ? "agentInstall.customDir" : "agentInstall.defaultDir")}</span>
+        <span class="folder-kind">
+          {t(inUserDir ? "agentInstall.userDir" : customDir ? "agentInstall.customDir" : "agentInstall.defaultDir")}
+        </span>
       </div>
       <div class="folder-actions">
         <button class="button" onclick={() => void pickDir()}>{t("agentInstall.change")}</button>
-        {#if customDir}
+        <!-- npm's own folder isn't on offer when it takes administrator rights. -->
+        {#if customDir && !info.userDir}
           <button class="button quiet" onclick={() => (customDir = null)}>{t("agentInstall.useDefault")}</button>
         {/if}
       </div>
-      {#if customDir}
+      {#if inUserDir}
+        <p class="hint">
+          {t("agentInstall.userDirNote", { tool: name, dir: info.defaultDir ?? "npm", bin: `${customDir}/bin` })}
+        </p>
+      {:else if customDir}
         <p class="warning">{t("agentInstall.customWarning", { tool: name, dir: customDir })}</p>
       {/if}
       <h3>{t("agentInstall.command")}</h3>

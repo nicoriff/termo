@@ -22,7 +22,7 @@ use serde_json::{json, Map, Value};
 use tauri::{Emitter, Manager};
 use uuid::Uuid;
 
-use super::agent_events::{parse_line, parse_note, AgentUpdate, NOTE};
+use super::agent_events::{parse_line, parse_note, AgentUpdate, TurnTracker, NOTE};
 
 /// First argument that switches the executable into hook mode.
 pub const HOOK_FLAG: &str = "--agent-hook";
@@ -86,12 +86,15 @@ impl AgentTool {
                 "SessionEnd",
             ],
             // Codex has no Notification/StopFailure events; Interrupt is its own.
+            // A subagent's end is SubagentStop, never Stop (see TurnTracker).
             AgentTool::Codex => &[
                 "SessionStart",
                 "UserPromptSubmit",
                 "PreToolUse",
                 "PermissionRequest",
                 "PostToolUse",
+                "SubagentStart",
+                "SubagentStop",
                 "Stop",
                 "Interrupt",
                 "SessionEnd",
@@ -204,8 +207,12 @@ impl AgentTool {
     }
 }
 
+/// A development build's apart, like its sessions daemon (see mux/): the
+/// watcher clears the folder of consoles it doesn't know when it starts,
+/// and those of the installed Termo running beside it went with them.
 pub fn events_dir(app: &tauri::AppHandle) -> anyhow::Result<PathBuf> {
-    Ok(app.path().app_data_dir()?.join("agent-events"))
+    let name = if cfg!(debug_assertions) { "agent-events-dev" } else { "agent-events" };
+    Ok(app.path().app_data_dir()?.join(name))
 }
 
 fn hook_command(exe: &Path, tool: AgentTool, event: &str) -> String {
@@ -662,6 +669,10 @@ fn append_event(dir: &Path, session: &str, tool: &str, event: &str, input: &str)
             kind if kind.is_empty() => string_at("notificationType"),
             kind => kind,
         }
+    } else if tool == AgentTool::Codex.name() {
+        // A Codex subagent's events carry its id, and the console's session
+        // id is still the main agent's (see agent_events::TurnTracker).
+        string_at("agent_id")
     } else {
         String::new()
     };
@@ -719,7 +730,7 @@ fn note_for(event: &str, payload: &Value) -> Option<String> {
             }
         }
         "Notification" => text(&["message"])?,
-        "Stop" | "AfterAgent" | "agentStop" => text(&["last_assistant_message", "prompt_response"])?,
+        "Stop" | "SubagentStop" | "AfterAgent" | "agentStop" => text(&["last_assistant_message", "prompt_response"])?,
         "StopFailure" | "errorOccurred" => text(&["error", "error_message", "message", "reason"])
             .or_else(|| payload.get("error")?.get("message")?.as_str().map(str::to_owned))?,
         _ => return None,
@@ -767,14 +778,21 @@ pub fn start_watcher(app: tauri::AppHandle, kept: std::collections::HashSet<Stri
     // Files left by a previous run belong to consoles that no longer exist,
     // unless the daemon still runs them.
     let mut offsets: HashMap<PathBuf, u64> = HashMap::new();
+    let mut trackers: HashMap<PathBuf, TurnTracker> = HashMap::new();
     if kept.is_empty() {
         let _ = fs::remove_dir_all(&dir);
     } else if let Ok(entries) = fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let path = entry.path();
             if file_session(&path).is_some_and(|session| kept.contains(&session)) {
-                let len = entry.metadata().map_or(0, |meta| meta.len());
-                offsets.insert(path, len);
+                // Only what comes next is news, but what's still working
+                // is known from all of it.
+                let mut offset = 0;
+                let tracker = trackers.entry(path.clone()).or_default();
+                for update in read_new_lines(&path, &mut offset) {
+                    tracker.apply(update);
+                }
+                offsets.insert(path, offset);
             } else {
                 let _ = fs::remove_file(&path);
             }
@@ -797,7 +815,9 @@ pub fn start_watcher(app: tauri::AppHandle, kept: std::collections::HashSet<Stri
                     continue;
                 };
                 let offset = offsets.entry(path.clone()).or_insert(0);
+                let tracker = trackers.entry(path.clone()).or_default();
                 for update in read_new_lines(&path, offset) {
+                    let update = tracker.apply(update);
                     if let Some(agent_session_id) = update.agent_session_id.clone() {
                         // Working only follows a prompt: SessionStart alone
                         // is a conversation with nothing in it yet.
@@ -820,6 +840,7 @@ pub fn start_watcher(app: tauri::AppHandle, kept: std::collections::HashSet<Stri
                 }
             }
             offsets.retain(|path, _| path.exists());
+            trackers.retain(|path, _| offsets.contains_key(path));
         }
     });
 }
@@ -833,7 +854,11 @@ pub fn restore(app: &tauri::AppHandle, id: &str) {
         return;
     };
     let mut offset = 0;
-    let updates = read_new_lines(&dir.join(format!("{id}.jsonl")), &mut offset);
+    let mut tracker = TurnTracker::default();
+    let updates = read_new_lines(&dir.join(format!("{id}.jsonl")), &mut offset)
+        .into_iter()
+        .map(|update| tracker.apply(update))
+        .collect();
     if let Some(update) = fold(updates) {
         let payload = AgentEventPayload { session_id: id.to_string(), update, restored: true };
         let _ = app.emit("agent-event", payload);
@@ -915,6 +940,8 @@ mod tests {
             agent_session_id: session.map(str::to_owned),
             agent_cwd: session.map(|_| "E:/proj".to_owned()),
             note: note.map(str::to_owned),
+            event: String::new(),
+            subagent: None,
         };
         let folded = fold(vec![
             update(Some(AgentStatus::Running), Some("conv-1"), None),

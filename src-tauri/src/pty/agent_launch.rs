@@ -71,7 +71,11 @@ pub fn command_with(launch: &AgentLaunch, login_shell: &str, extra: &[String]) -
     if is_script(&path) && path.to_string_lossy().contains(CMD_SYNTAX) {
         return Err(tr(Msg::AgentLaunchUnsafePath(&path.to_string_lossy())));
     }
-    let args: Vec<String> = extra.iter().chain(&launch.args).cloned().collect();
+    // Off Codex's shared server, so its hooks report to this console (see
+    // codex_daemon.rs). First: it goes before a subcommand.
+    let no_daemon = (target == AgentTarget::Codex).then(super::codex_daemon::opt_out).flatten();
+    let args: Vec<String> =
+        no_daemon.map(str::to_owned).iter().chain(extra).chain(&launch.args).cloned().collect();
     Ok(build(&path, &args, login_shell))
 }
 

@@ -785,6 +785,9 @@ export const es = {
     where: "Dónde instalarlo",
     defaultDir: "Carpeta global de npm (predeterminada)",
     customDir: "Carpeta elegida",
+    userDir: "Tu carpeta de usuario",
+    userDirNote:
+      "La carpeta global de npm ({dir}) necesita permisos de administrador, así que {tool} se instala en tu carpeta, sin sudo. Así también se puede actualizar solo. Sus comandos quedan en {bin}, que la mayoría de las distribuciones ya tienen en el PATH.",
     change: "Cambiar…",
     useDefault: "Usar la predeterminada",
     pickTitle: "Elegí la carpeta de instalación",
