@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.34.1",
+    "date": "2026-12-12",
+    "es": [
+      "**Codex en cada pestaña**: Codex puede compartir un servidor en segundo plano entre todas sus sesiones, y sus hooks avisaban solo a la consola que lo había arrancado. Las demás no mostraban el uso del plan («no data yet») ni avisaban al terminar. Ahora Termo abre Codex sin ese servidor, así cada pestaña recibe su estado, sus avisos y su plan.",
+      "**Subagentes de Codex**: cuando Codex le pasa trabajo a subagentes, la pestaña sigue en **Running** hasta que terminan todos, y recién ahí pasa a **Done** y te avisa. Antes podía marcar «done» mientras un subagente seguía trabajando, o no avisar nunca. Codex te va a pedir que revises los hooks nuevos: elegí **Trust all and continue**.",
+      "**Instalar agentes en Linux**: cuando Node.js viene de la distribución, la carpeta global de npm necesita permisos de administrador y la instalación fallaba. Ahora Termo instala el agente en tu carpeta, `~/.local`, sin sudo, y así también se puede actualizar solo."
+    ],
+    "en": [
+      "**Codex in every tab**: Codex can share one background server among all its sessions, and its hooks only reported to the console that started it. The others showed no plan usage (\"no data yet\") and no notice when they finished. Termo now opens Codex without that server, so each tab gets its own state, notices and plan.",
+      "**Codex subagents**: when Codex hands work to subagents, the tab stays **Running** until they're all done, and only then shows **Done** and notifies you. Before, it could show \"done\" while a subagent kept working, or never notify. Codex will ask you to review the new hooks: choose **Trust all and continue**.",
+      "**Installing agents on Linux**: when Node.js comes from your distribution, npm's global folder needs administrator rights and the install failed. Termo now installs the agent in your own folder, `~/.local`, without sudo, so it can also update itself."
+    ]
+  },
+  {
     "version": "0.34.0",
     "date": "2026-12-02",
     "es": [
