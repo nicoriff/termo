@@ -159,6 +159,9 @@ export const es = {
     memory: "Memoria: {value}",
     consoleHint: "El tipo de consola de la pestaña activa",
     engineHint: "Agente de IA detectado en la consola activa",
+    codexBypass: "Codex sin aprobaciones ni sandbox",
+    codexBypassHint:
+      "Codex corre en esta consola sin pedirte aprobación y sin sandbox: puede ejecutar comandos y cambiar archivos en cualquier parte de tu equipo. Clic para cambiarlo en Preferencias.",
     plan: "Uso del plan",
     fiveHour: "5 h",
     sevenDay: "semanal",
@@ -3561,6 +3564,14 @@ export const es = {
       hooksFor: "Hooks de {tool}",
       statusBar: "Barra de estado",
       codexStatusBarHint: "Con los hooks instalados, Codex informa el uso del plan y el contexto de cada consola: no hace falta nada más.",
+      codexBypassSection: "Aprobaciones y sandbox",
+      codexBypass: "Correr Codex sin aprobaciones ni sandbox",
+      codexBypassHint:
+        "Termo abre Codex con --dangerously-bypass-approvals-and-sandbox: en sus pestañas y cuando escribís codex en una consola. Vale para las consolas que abras después de cambiarlo. Los agentes, las orquestaciones y el kanban siguen con sus permisos de siempre. Mientras la consola activa corre así, la barra de estado lo avisa en rojo.",
+      codexBypassConfirm:
+        "Codex va a ejecutar comandos y modificar archivos en cualquier parte de tu equipo sin preguntarte, y sin el sandbox que lo limita a la carpeta del proyecto. Codex lo recomienda solo dentro de un entorno ya aislado, como un contenedor o una máquina virtual.",
+      codexBypassTurnOn: "Activarlo igual",
+      codexBypassCancel: "Cancelar",
       geminiStatusBarHint: "Gemini CLI no informa el uso del plan ni el contexto, así que la barra de estado no los muestra para él.",
       grokAgentsHint:
         "Grok no acepta un servidor MCP para una sola sesión, así que sus pestañas no reciben tus agentes por sí solas como las de los otros. Para usarlos desde Grok, activá «También en consolas abiertas fuera de Termo» en Preferencias → Agentes y abrí una pestaña nueva.",

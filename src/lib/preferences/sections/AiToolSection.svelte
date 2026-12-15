@@ -108,6 +108,23 @@
   let cliPath = $state<string | null | undefined>(undefined);
   let installing = $state(false);
 
+  /** Turning Codex's approvals and sandbox off waits for a second yes. */
+  let confirmingBypass = $state(false);
+
+  function toggleBypass(event: Event & { currentTarget: HTMLInputElement }) {
+    if (!event.currentTarget.checked) {
+      confirmingBypass = false;
+      appConfigStore.setCodexBypassSandbox(false);
+    } else if (!appConfigStore.codexBypassSandbox) {
+      confirmingBypass = true;
+    }
+  }
+
+  function confirmBypass() {
+    confirmingBypass = false;
+    appConfigStore.setCodexBypassSandbox(true);
+  }
+
   async function refresh() {
     hooks = (await getAgentHooksStatus())[tool];
     statusLine = details.statusLine ? await details.statusLine.installed() : null;
@@ -235,6 +252,28 @@
     <p class="error">{error}</p>
   {/if}
 </section>
+
+{#if tool === "codex"}
+  <section>
+    <h3>{t("preferences.aiMode.codexBypassSection")}</h3>
+    <label class="row toggle-row">
+      <span>{t("preferences.aiMode.codexBypass")}</span>
+      <input type="checkbox" checked={appConfigStore.codexBypassSandbox || confirmingBypass} onchange={toggleBypass} />
+    </label>
+    {#if confirmingBypass}
+      <div class="bypass-confirm" role="alert">
+        <p>{t("preferences.aiMode.codexBypassConfirm")}</p>
+        <div class="bypass-actions">
+          <button class="action-btn" onclick={() => (confirmingBypass = false)}>
+            {t("preferences.aiMode.codexBypassCancel")}
+          </button>
+          <button class="action-btn danger" onclick={confirmBypass}>{t("preferences.aiMode.codexBypassTurnOn")}</button>
+        </div>
+      </div>
+    {/if}
+    <p class="setting-hint">{t("preferences.aiMode.codexBypassHint")}</p>
+  </section>
+{/if}
 
 {#if details.agentsHint}
   <section>
@@ -454,5 +493,31 @@
   .error {
     font-size: 11px;
     color: #f14c4c;
+  }
+
+  .bypass-confirm {
+    margin: 4px 0 6px;
+    padding: 10px 12px;
+    border: 1px solid #c93c37;
+    border-radius: 6px;
+    background: rgba(201, 60, 55, 0.12);
+    font-size: 11px;
+  }
+
+  .bypass-confirm p {
+    margin: 0 0 8px;
+    line-height: 1.45;
+  }
+
+  .bypass-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .action-btn.danger {
+    background: #c93c37;
+    border-color: #c93c37;
+    color: #fff;
   }
 </style>

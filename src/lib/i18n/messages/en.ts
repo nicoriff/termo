@@ -161,6 +161,9 @@ export const en: Messages = {
     memory: "Memory: {value}",
     consoleHint: "The active tab's console type",
     engineHint: "AI agent detected in the active console",
+    codexBypass: "Codex: no approvals, no sandbox",
+    codexBypassHint:
+      "Codex runs in this console without asking for approval and without a sandbox: it can run commands and change files anywhere on your computer. Click to change it in Preferences.",
     plan: "Plan usage",
     fiveHour: "5h",
     sevenDay: "weekly",
@@ -3558,6 +3561,14 @@ export const en: Messages = {
       hooksFor: "{tool} hooks",
       statusBar: "Status bar",
       codexStatusBarHint: "With the hooks installed, Codex reports each console's plan usage and context: nothing else is needed.",
+      codexBypassSection: "Approvals and sandbox",
+      codexBypass: "Run Codex without approvals or sandbox",
+      codexBypassHint:
+        "Termo starts Codex with --dangerously-bypass-approvals-and-sandbox: in its tabs and when you type codex in a console. It applies to consoles you open after changing it. Agents, orchestrations and kanban keep their usual permissions. While the active console runs this way, the status bar warns you in red.",
+      codexBypassConfirm:
+        "Codex will run commands and change files anywhere on your computer without asking you, and without the sandbox that keeps it to the project folder. Codex recommends it only inside an environment that's already isolated, such as a container or a virtual machine.",
+      codexBypassTurnOn: "Turn it on anyway",
+      codexBypassCancel: "Cancel",
       geminiStatusBarHint: "Gemini CLI reports neither plan usage nor context, so the status bar doesn't show them for it.",
       grokAgentsHint:
         "Grok takes no MCP server for a single session, so its tabs don't get your agents on their own the way the others' do. To use them from Grok, turn on “Also in consoles opened outside Termo” in Preferences → Agents and open a new tab.",

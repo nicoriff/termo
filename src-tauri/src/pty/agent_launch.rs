@@ -52,16 +52,34 @@ fn sh_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
+/// Codex's flag for running with no approvals and no sandbox, and the short
+/// name it also answers to. Codex refuses it given twice.
+pub const CODEX_BYPASS: &str = "--dangerously-bypass-approvals-and-sandbox";
+pub const CODEX_BYPASS_ALIAS: &str = "--yolo";
+
+/// Whether Codex gets [`CODEX_BYPASS`]: the user turned it on in
+/// Preferences, and didn't already give it (or its short name) themselves.
+pub fn adds_codex_bypass(on: bool, args: &[String]) -> bool {
+    on && !args.iter().any(|arg| arg == CODEX_BYPASS || arg == CODEX_BYPASS_ALIAS)
+}
+
 /// The program and arguments that start the agent. `login_shell` is what
 /// sets PATH up outside Windows.
 pub fn command(launch: &AgentLaunch, login_shell: &str) -> Result<(String, Vec<String>), String> {
-    command_with(launch, login_shell, &[])
+    command_with(launch, login_shell, &[], false)
 }
 
 /// The same with `extra` arguments first: Termo's own (see
 /// agents/console_bridge.rs), built here rather than typed by anyone, so
 /// they skip the plain-word check the frontend's arguments get.
-pub fn command_with(launch: &AgentLaunch, login_shell: &str, extra: &[String]) -> Result<(String, Vec<String>), String> {
+/// `codex_bypass`: the user's Preferences say Codex runs without approvals
+/// or sandbox (see [`adds_codex_bypass`]); nothing for the other agents.
+pub fn command_with(
+    launch: &AgentLaunch,
+    login_shell: &str,
+    extra: &[String],
+    codex_bypass: bool,
+) -> Result<(String, Vec<String>), String> {
     let target = target(&launch.tool).ok_or_else(|| tr(Msg::InvalidComponentName(&launch.tool)))?;
     if let Some(bad) = launch.args.iter().find(|arg| !is_plain_word(arg)) {
         return Err(tr(Msg::InvalidComponentName(bad)));
@@ -74,9 +92,23 @@ pub fn command_with(launch: &AgentLaunch, login_shell: &str, extra: &[String]) -
     // Off Codex's shared server, so its hooks report to this console (see
     // codex_daemon.rs). First: it goes before a subcommand.
     let no_daemon = (target == AgentTarget::Codex).then(super::codex_daemon::opt_out).flatten();
-    let args: Vec<String> =
-        no_daemon.map(str::to_owned).iter().chain(extra).chain(&launch.args).cloned().collect();
+    let args = arguments(target, no_daemon, codex_bypass, extra, &launch.args);
     Ok(build(&path, &args, login_shell))
+}
+
+/// Termo's flags, then `extra`, then the frontend's `args`. Codex's own go
+/// first, as global flags: before a subcommand (`resume`) too.
+fn arguments(target: AgentTarget, no_daemon: Option<&str>, codex_bypass: bool, extra: &[String], args: &[String]) -> Vec<String> {
+    let codex = target == AgentTarget::Codex;
+    let bypass = (codex && adds_codex_bypass(codex_bypass, args)).then_some(CODEX_BYPASS);
+    no_daemon
+        .filter(|_| codex)
+        .into_iter()
+        .chain(bypass)
+        .map(str::to_owned)
+        .chain(extra.iter().cloned())
+        .chain(args.iter().cloned())
+        .collect()
 }
 
 /// Characters cmd.exe reads as its own syntax even in a path; an install
@@ -135,6 +167,29 @@ mod tests {
         assert!(command(&launch, "/bin/zsh").is_err());
         let unknown = AgentLaunch { tool: "calc".into(), args: Vec::new() };
         assert!(command(&unknown, "/bin/zsh").is_err());
+    }
+
+    fn words(list: &[&str]) -> Vec<String> {
+        list.iter().map(|word| word.to_string()).collect()
+    }
+
+    /// Turned on in Preferences, Codex runs without approvals or sandbox,
+    /// the flag ahead of a subcommand; once, however the user spelled it.
+    #[test]
+    fn codex_skips_approvals_and_sandbox_when_turned_on() {
+        let extra = words(&["-c", "mcp_servers.termo.url=x"]);
+        let resume = words(&["resume", "abc"]);
+        assert_eq!(
+            arguments(AgentTarget::Codex, Some("--no-daemon"), true, &extra, &resume),
+            words(&["--no-daemon", CODEX_BYPASS, "-c", "mcp_servers.termo.url=x", "resume", "abc"])
+        );
+        assert_eq!(arguments(AgentTarget::Codex, None, false, &[], &resume), resume);
+        for own in [CODEX_BYPASS, CODEX_BYPASS_ALIAS] {
+            let args = words(&[own]);
+            assert_eq!(arguments(AgentTarget::Codex, None, true, &[], &args), args);
+        }
+        // Codex's setting, and Codex's server, are no other agent's.
+        assert_eq!(arguments(AgentTarget::Claude, Some("--no-daemon"), true, &[], &resume), resume);
     }
 
     #[cfg(windows)]

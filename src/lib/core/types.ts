@@ -147,6 +147,7 @@ export interface AppConfig {
   quick_ask_with_exchange?: boolean;
   companion_muted?: string[];
   agents_from_any_console?: boolean;
+  codex_bypass_sandbox?: boolean;
   orchestrations_from_consoles?: boolean;
   kanban_from_consoles?: boolean;
   agent_ask_level?: "never" | "essential" | "unsure";

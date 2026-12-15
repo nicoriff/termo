@@ -35,6 +35,7 @@ import { parseOsc7 } from "./osc7";
 import { tabCwd } from "./tab-cwd.svelte";
 import { tabSize } from "./tab-size.svelte";
 import { registerPty, unregisterPty } from "./pty-registry";
+import { codexBypassTabs } from "../ai-mode/codex-bypass.svelte";
 import { registerTerminal, unregisterTerminal } from "./terminal-registry";
 import { copySelection, pasteClipboard } from "./terminal-clipboard";
 import { tabTitleStore } from "./tab-title-store.svelte";
@@ -558,6 +559,11 @@ export class TerminalInstance {
     }
     this.pendingInput = [];
     registerPty(this.tabId, this.sessionId);
+    // Whether a Codex in it runs without approvals or sandbox: the backend
+    // read the same setting as it started it. Another machine's console
+    // goes by that machine's settings, which aren't known here.
+    if (!opts.attach) codexBypassTabs.started(this.tabId, appConfigStore.codexBypassSandbox);
+    else if (!opts.attachHost) codexBypassTabs.attached(this.tabId, appConfigStore.codexBypassSandbox);
     // What the Edit menu and the editing shortcuts act on (terminal-registry).
     registerTerminal(this.tabId, {
       hasSelection: () => this.term.hasSelection(),
@@ -715,6 +721,7 @@ export class TerminalInstance {
     aiStatusStore.remove(this.tabId);
     agentStatusStore.remove(this.tabId);
     tabAgentSessions.remove(this.tabId);
+    codexBypassTabs.remove(this.tabId);
     unregisterPty(this.tabId);
     unregisterTerminal(this.tabId);
     tabTitleStore.remove(this.tabId);

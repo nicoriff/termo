@@ -163,6 +163,10 @@
       } else if (event.payload === "prompt") {
         selected = "prompt";
         expanded = { ...expanded, integrations: true };
+      } else if (TOOL_IDS.some((tool) => event.payload === `ai-tool-${tool}`)) {
+        // An agent's own page (the status bar's Codex warning).
+        selected = event.payload as `ai-tool-${ToolId}`;
+        expanded = { ...expanded, "ai-mode": true };
       }
     }).then((stop) => (unlisten = stop));
     return () => unlisten?.();

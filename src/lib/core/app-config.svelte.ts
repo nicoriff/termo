@@ -194,6 +194,10 @@ class AppConfigStore {
   companionMuted = $state<string[]>([]);
   /** The user's agents also in consoles opened outside Termo. */
   agentsFromAnyConsole = $state(false);
+  /** Codex started by Termo skips its approvals and sandbox
+   * (`--dangerously-bypass-approvals-and-sandbox`), in consoles opened after
+   * it's turned on. */
+  codexBypassSandbox = $state(false);
   /** Consoles may plan and run orchestrations (see agents/console_orchestration.rs). */
   orchestrationsFromConsoles = $state(false);
   /** Consoles may add tasks to kanban boards (see agents/console_kanban.rs). */
@@ -382,6 +386,7 @@ class AppConfigStore {
     this.quickAskWithExchange = config.quick_ask_with_exchange ?? false;
     this.companionMuted = config.companion_muted ?? [];
     this.agentsFromAnyConsole = config.agents_from_any_console ?? false;
+    this.codexBypassSandbox = config.codex_bypass_sandbox ?? false;
     this.orchestrationsFromConsoles = config.orchestrations_from_consoles ?? false;
     this.kanbanFromConsoles = config.kanban_from_consoles ?? false;
     this.agentAskLevel = config.agent_ask_level ?? "essential";
@@ -601,6 +606,11 @@ class AppConfigStore {
 
   setAgentsFromAnyConsole(enabled: boolean): void {
     this.agentsFromAnyConsole = enabled;
+    void this.persist();
+  }
+
+  setCodexBypassSandbox(enabled: boolean): void {
+    this.codexBypassSandbox = enabled;
     void this.persist();
   }
 
@@ -862,6 +872,7 @@ class AppConfigStore {
       quick_ask_with_exchange: this.quickAskWithExchange,
       companion_muted: this.companionMuted,
       agents_from_any_console: this.agentsFromAnyConsole,
+      codex_bypass_sandbox: this.codexBypassSandbox,
       orchestrations_from_consoles: this.orchestrationsFromConsoles,
       kanban_from_consoles: this.kanbanFromConsoles,
       agent_ask_level: this.agentAskLevel,

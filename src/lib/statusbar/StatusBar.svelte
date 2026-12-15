@@ -8,6 +8,7 @@
   import { statusBarCustomize } from "./customize.svelte";
   import StatusBarEditor from "./StatusBarEditor.svelte";
   import StatusItem from "./StatusItem.svelte";
+  import CodexBypassAlert from "./CodexBypassAlert.svelte";
 
   /** The bar as arranged (StatusBarEditor): each end's items, in order. An item with nothing to say for the tab in focus isn't drawn. */
   const layout = $derived(appConfigStore.effectiveStatusBar);
@@ -45,6 +46,9 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="status-bar" oncontextmenu={openMenu}>
     <div class="status-side left">
+      <!-- First, and whatever the layout: what the console in focus can do
+           unchecked. -->
+      <CodexBypassAlert />
       {#each layout.left as item (item.id)}
         <StatusItem {item} />
       {/each}

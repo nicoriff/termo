@@ -15,13 +15,19 @@ use std::path::Path;
 
 use crate::agents::console_bridge::{self, AUTH_VAR, COPILOT_FILE_VAR, FREE_TOOL, MCP_FILE_VAR, SERVER, TOOL_TIMEOUT_SEC};
 use crate::agents::webhook;
+use crate::pty::agent_launch::{CODEX_BYPASS, CODEX_BYPASS_ALIAS};
 
 /// The stand-ins' folder, in the shell's environment: what session.rs puts
 /// first in PATH, and what the stand-ins take back out for the real CLI.
 pub const DIR_VAR: &str = "TERMO_CONSOLE_SHIMS";
+/// Set in a console started while Preferences said Codex runs without
+/// approvals or sandbox: what the `codex` stand-in adds the flag on. In the
+/// console's environment rather than in the stand-in, which every console
+/// shares: turning it on mustn't reach consoles already open.
+pub const BYPASS_VAR: &str = "TERMO_CODEX_BYPASS";
 /// What a shell mustn't inherit from the one Termo itself was started in
 /// (another Termo's console): they're that console's, and die with it.
-pub const OWN_VARS: &[&str] = &[DIR_VAR, MCP_FILE_VAR, COPILOT_FILE_VAR, AUTH_VAR];
+pub const OWN_VARS: &[&str] = &[DIR_VAR, MCP_FILE_VAR, COPILOT_FILE_VAR, AUTH_VAR, BYPASS_VAR];
 
 /// Lets Claude Code list the agents without asking, as an agent console's
 /// `--allowedTools` does. A settings file rather than that flag: it takes
@@ -59,6 +65,20 @@ fn codex_overrides(url: &str) -> [String; 3] {
 /// `lead`: what goes before the user's own arguments every time (see
 /// `codex_lead`).
 fn sh_script(tool: &str, url: &str, lead: &str) -> String {
+    // Codex refuses the flag twice: not when the user typed it.
+    let (prelude, lead) = if tool == "codex" {
+        let prelude = format!(
+            "bypass=\n\
+             if [ -n \"${{{BYPASS_VAR}:-}}\" ]; then\n  \
+             bypass={CODEX_BYPASS}\n  \
+             for arg in \"$@\"; do\n    \
+             case $arg in {CODEX_BYPASS}|{CODEX_BYPASS_ALIAS}) bypass= ;; esac\n  \
+             done\nfi\n"
+        );
+        (prelude, format!("{lead} $bypass"))
+    } else {
+        (String::new(), lead.to_owned())
+    };
     let with_server = match tool {
         "claude" => format!(
             "if [ -n \"${{{MCP_FILE_VAR}:-}}\" ] && [ -f \"${MCP_FILE_VAR}\" ]; then\n  \
@@ -94,6 +114,7 @@ fn sh_script(tool: &str, url: &str, lead: &str) -> String {
          real=$(command -v {tool} 2>/dev/null)\n\
          # Still this file: there's no real one to start.\n\
          if [ -n \"$real\" ] && [ \"$real\" -ef \"$0\" ]; then\n  exit 127\nfi\n\
+         {prelude}\
          {with_server}\
          exec {tool}{lead} \"$@\"\n"
     )
@@ -104,6 +125,21 @@ fn sh_script(tool: &str, url: &str, lead: &str) -> String {
 /// parenthesised blocks: a folder named with one would close them.
 #[cfg(windows)]
 fn cmd_script(tool: &str, dir: &str, url: &str, lead: &str) -> String {
+    // Codex refuses the flag twice: not when the user typed it. Skipped by
+    // goto, the loops over the arguments aren't even read without it.
+    let (prelude, lead) = if tool == "codex" {
+        let prelude = format!(
+            "set \"BYPASS=\"\r\n\
+             if not defined {BYPASS_VAR} goto bypass_known\r\n\
+             set \"BYPASS= {CODEX_BYPASS}\"\r\n\
+             for %%A in (%*) do if /i \"%%~A\"==\"{CODEX_BYPASS}\" set \"BYPASS=\"\r\n\
+             for %%A in (%*) do if /i \"%%~A\"==\"{CODEX_BYPASS_ALIAS}\" set \"BYPASS=\"\r\n\
+             :bypass_known\r\n"
+        );
+        (prelude, format!("{lead}%BYPASS%"))
+    } else {
+        (String::new(), lead.to_owned())
+    };
     let with_server = match tool {
         "claude" => format!(
             "if not defined {MCP_FILE_VAR} goto plain\r\n\
@@ -137,6 +173,7 @@ fn cmd_script(tool: &str, dir: &str, url: &str, lead: &str) -> String {
          set \"REAL=\"\r\n\
          for %%I in ({tool}.com {tool}.exe {tool}.bat {tool}.cmd) do if not defined REAL if /i not \"%%~$PATH:I\"==\"%~f0\" set \"REAL=%%~$PATH:I\"\r\n\
          if not defined REAL goto missing\r\n\
+         {prelude}\
          {with_server}\
          exit /b\r\n\
          :plain\r\n\
@@ -200,25 +237,35 @@ fn codex_lead() -> String {
     super::codex_daemon::opt_out().map(|flag| format!(" {flag}")).unwrap_or_default()
 }
 
+/// What a console's stand-ins are for, from the user's Preferences.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Shims {
+    /// The user's agents also in consoles opened outside Termo.
+    pub global: bool,
+    /// Codex runs without approvals or sandbox (see `BYPASS_VAR`).
+    pub codex_bypass: bool,
+}
+
 /// Gives the shell about to start the user's agents for the CLIs typed in
 /// it: its token and files in `env`, and the stand-ins ahead in its PATH.
 /// Returns the token, to bind to the console once it runs — none when
 /// there's nothing to give (see `shell_extras`).
 ///
 /// With no agents to give, the stand-ins still go ahead when a `codex`
-/// needs keeping off Codex's shared server; each of them, with no token,
+/// needs keeping off Codex's shared server, or running without approvals
+/// or sandbox; each of them, with no token,
 /// starts its CLI exactly as typed. Otherwise the shell starts as always.
 pub fn apply(
     root: &Path,
-    global: bool,
+    shims: Shims,
     shell_path: &str,
     args: &mut Vec<String>,
     env: &mut Vec<(&'static str, String)>,
     zsh_lines: &mut Vec<String>,
 ) -> Option<String> {
-    let extras = console_bridge::shell_extras(root, global);
+    let extras = console_bridge::shell_extras(root, shims.global);
     let codex = codex_lead();
-    if extras.token.is_none() && codex.is_empty() {
+    if extras.token.is_none() && codex.is_empty() && !shims.codex_bypass {
         return None;
     }
     let dir = root.join("console-shims");
@@ -230,6 +277,9 @@ pub fn apply(
     }
     let token = extras.token;
     env.extend(extras.env);
+    if shims.codex_bypass {
+        env.push((BYPASS_VAR, "1".into()));
+    }
     env.push((DIR_VAR, dir.to_string_lossy().into_owned()));
     if cfg!(windows) && super::powershell_keys::is_powershell(shell_path) {
         let function = POWERSHELL_CLAUDE.replace("__TIMEOUT_MS__", &(TOOL_TIMEOUT_SEC * 1000).to_string());
@@ -253,7 +303,7 @@ mod tests {
         assert!(claude.contains(r#"exec claude --mcp-config "$TERMO_CONSOLE_MCP" --settings "$self/claude-settings.json" "$@""#));
         assert!(claude.contains("MCP_TOOL_TIMEOUT=${MCP_TOOL_TIMEOUT:-3600000}"));
         let codex = sh_script("codex", URL, "");
-        assert!(codex.contains("exec codex -c 'mcp_servers.termo.url=http://127.0.0.1:47821/mcp'"));
+        assert!(codex.contains("exec codex $bypass -c 'mcp_servers.termo.url=http://127.0.0.1:47821/mcp'"));
         assert!(codex.contains("-c 'mcp_servers.termo.env_http_headers.Authorization=TERMO_CONSOLE_AUTH'"));
         assert!(codex.contains(r#"-c 'mcp_servers.termo.tool_timeout_sec=3600' "$@""#));
         let copilot = sh_script("copilot", URL, "");
@@ -265,14 +315,36 @@ mod tests {
     #[test]
     fn codex_starts_off_its_shared_server() {
         let sh = sh_script("codex", URL, " --no-daemon");
-        assert!(sh.contains("exec codex --no-daemon -c 'mcp_servers.termo.url="));
-        assert!(sh.ends_with("exec codex --no-daemon \"$@\"\n"));
+        assert!(sh.contains("exec codex --no-daemon $bypass -c 'mcp_servers.termo.url="));
+        assert!(sh.ends_with("exec codex --no-daemon $bypass \"$@\"\n"));
         #[cfg(windows)]
         {
             let cmd = cmd_script("codex", r"C:\Users\me\AppData\Roaming\com.ln.termo\agents\console-shims", URL, " --no-daemon");
-            assert!(cmd.contains("\"%REAL%\" --no-daemon -c mcp_servers.termo.url="));
-            assert!(cmd.contains(":plain\r\n\"%REAL%\" --no-daemon %*\r\n"));
+            assert!(cmd.contains("\"%REAL%\" --no-daemon%BYPASS% -c mcp_servers.termo.url="));
+            assert!(cmd.contains(":plain\r\n\"%REAL%\" --no-daemon%BYPASS% %*\r\n"));
         }
+    }
+
+    /// Only a console started with it on gets Codex without approvals or
+    /// sandbox: the stand-in, shared by every console, goes by the
+    /// console's own variable. Never twice, however the user typed it.
+    #[test]
+    fn codex_skips_approvals_only_where_the_console_says_so() {
+        let sh = sh_script("codex", URL, "");
+        assert!(sh.contains("if [ -n \"${TERMO_CODEX_BYPASS:-}\" ]; then\n  bypass=--dangerously-bypass-approvals-and-sandbox\n"));
+        assert!(sh.contains("case $arg in --dangerously-bypass-approvals-and-sandbox|--yolo) bypass= ;; esac"));
+        // Decided before either way of starting Codex.
+        assert!(sh.find("bypass=\n").unwrap() < sh.find("exec codex").unwrap());
+        assert!(!sh_script("claude", URL, "").contains("bypass"));
+        #[cfg(windows)]
+        {
+            let cmd = cmd_script("codex", r"C:\shims", URL, "");
+            assert!(cmd.contains("if not defined TERMO_CODEX_BYPASS goto bypass_known\r\n"));
+            assert!(cmd.contains("set \"BYPASS= --dangerously-bypass-approvals-and-sandbox\"\r\n"));
+            assert!(cmd.contains("if /i \"%%~A\"==\"--yolo\" set \"BYPASS=\""));
+            assert!(cmd.find(":bypass_known").unwrap() < cmd.find("\"%REAL%\"%BYPASS%").unwrap());
+        }
+        assert!(OWN_VARS.contains(&BYPASS_VAR));
     }
 
     /// Without a token, or with its files gone (the console closed), the
@@ -282,7 +354,8 @@ mod tests {
         for tool in TOOLS {
             let script = sh_script(tool, URL, "");
             assert!(script.starts_with("#!/bin/sh\n"));
-            assert!(script.ends_with(&format!("exec {tool} \"$@\"\n")), "{tool}");
+            let lead = if *tool == "codex" { " $bypass" } else { "" };
+            assert!(script.ends_with(&format!("exec {tool}{lead} \"$@\"\n")), "{tool}");
             assert!(script.contains("[ -f "), "{tool}");
             assert!(!script.contains('\r'));
         }
@@ -302,7 +375,8 @@ mod tests {
             let script = cmd_script(tool, dir, URL, "");
             assert!(script.contains(&format!("set \"PATH=%PATH:{dir};=%\"")));
             assert!(script.contains("if /i not \"%%~$PATH:I\"==\"%~f0\""));
-            assert!(script.contains("\"%REAL%\" %*"));
+            let lead = if *tool == "codex" { "%BYPASS%" } else { "" };
+            assert!(script.contains(&format!("\"%REAL%\"{lead} %*")), "{tool}");
             // cmd.exe wants its own line endings to find a label.
             assert_eq!(script.matches('\n').count(), script.matches("\r\n").count());
             // A folder with a parenthesis in its name would close a block.
@@ -310,7 +384,7 @@ mod tests {
         }
         let claude = cmd_script("claude", dir, URL, "");
         assert!(claude.contains(&format!("\"%REAL%\" --mcp-config \"%TERMO_CONSOLE_MCP%\" --settings \"{dir}\\claude-settings.json\" %*")));
-        assert!(cmd_script("codex", dir, URL, "").contains("\"%REAL%\" -c mcp_servers.termo.url=http://127.0.0.1:47821/mcp -c "));
+        assert!(cmd_script("codex", dir, URL, "").contains("\"%REAL%\"%BYPASS% -c mcp_servers.termo.url=http://127.0.0.1:47821/mcp -c "));
         assert!(cmd_script("copilot", dir, URL, "").contains("\"%REAL%\" --additional-mcp-config \"@%TERMO_CONSOLE_COPILOT%\" %*"));
     }
 

@@ -124,13 +124,12 @@ fn prepare_console(
         // The user's agents, reachable from this console (see
         // agents/console_bridge.rs) — unless the CLI has them in its own
         // settings already.
+        let config = store::load(app);
         let extras = crate::agents::store::root(app)
-            .map(|root| {
-                let global = store::load(app).agents_from_any_console;
-                crate::agents::console_bridge::launch_extras(&agent.tool, &root, global)
-            })
+            .map(|root| crate::agents::console_bridge::launch_extras(&agent.tool, &root, config.agents_from_any_console))
             .unwrap_or_default();
-        let (path, args) = agent_launch::command_with(&agent, &agent_login_shell(), &extras.args)?;
+        let (path, args) =
+            agent_launch::command_with(&agent, &agent_login_shell(), &extras.args, config.codex_bypass_sandbox)?;
         // None of the shell integrations below: there's no shell prompt.
         let mut env = extras.env;
         if let Ok(dir) = agent_hooks::events_dir(app) {
@@ -202,7 +201,8 @@ fn prepare_console(
     // The user's agents, for the agent CLIs typed in this shell (see
     // pty/console_shims.rs).
     let console_token = crate::agents::store::root(app).ok().and_then(|root| {
-        console_shims::apply(&root, config.agents_from_any_console, &path, &mut args, &mut env, &mut zsh_lines)
+        let shims = console_shims::Shims { global: config.agents_from_any_console, codex_bypass: config.codex_bypass_sandbox };
+        console_shims::apply(&root, shims, &path, &mut args, &mut env, &mut zsh_lines)
     });
     if zsh_init::is_zsh(&path) {
         // Always written for zsh, even with every zsh option off: this is

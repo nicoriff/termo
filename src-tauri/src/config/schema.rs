@@ -225,6 +225,10 @@ pub struct AppConfig {
     /// The user's agents also in consoles opened outside Termo: Termo's MCP
     /// server in each CLI's own settings (see agents/console_bridge.rs).
     pub agents_from_any_console: bool,
+    /// Codex started by Termo, in a tab or typed in a console, skips its
+    /// approvals and its sandbox (`--dangerously-bypass-approvals-and-sandbox`).
+    /// Off unless the user turns it on; never for agents and orchestrations.
+    pub codex_bypass_sandbox: bool,
     /// Consoles may plan and run orchestrations too (see
     /// agents/console_orchestration.rs). Off unless the user turns it on.
     pub orchestrations_from_consoles: bool,
@@ -404,6 +408,7 @@ impl Default for AppConfig {
             quick_ask_with_exchange: false,
             companion_muted: Vec::new(),
             agents_from_any_console: false,
+            codex_bypass_sandbox: false,
             orchestrations_from_consoles: false,
             kanban_from_consoles: false,
             agent_ask_level: crate::agents::spec::AskLevel::Essential,
