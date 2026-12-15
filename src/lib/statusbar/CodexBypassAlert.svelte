@@ -24,31 +24,30 @@
 {#if shown}
   <button
     class="status-item codex-bypass"
-    title={t("statusBar.codexBypassHint")}
+    title={`${t("statusBar.codexBypass")}. ${t("statusBar.codexBypassHint")}`}
+    aria-label={t("statusBar.codexBypass")}
     onclick={() => void openPreferencesWindow("ai-tool-codex")}
   >
-    <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
       <path d="M8 1.5 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
       <path d="M8 6v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
       <circle cx="8" cy="11.8" r="0.95" fill="currentColor" />
     </svg>
-    {t("statusBar.codexBypass")}
   </button>
 {/if}
 
 <style>
   :global(.status-bar) button.codex-bypass {
     flex-shrink: 0;
-    padding: 1px 7px;
-    border-radius: 3px;
-    background: #c93c37;
-    color: #fff;
-    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 3px;
+    color: #e5534b;
     opacity: 1;
   }
 
   :global(.status-bar) button.codex-bypass:hover {
-    background: #b3302c;
+    color: #ff6a61;
     text-decoration: none;
   }
 </style>
