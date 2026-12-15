@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-15",
+    "es": [
+      "**Codex sin aprobaciones ni sandbox**: en **Preferencias → Modo IA → Codex** hay una opción nueva para correr Codex sin pedirte permiso y sin sandbox (`--dangerously-bypass-approvals-and-sandbox`). Codex puede ejecutar cualquier comando y tocar cualquier archivo, así que pide confirmación al prenderla y viene apagada. Vale para las pestañas de Codex y para `codex` escrito en las consolas que abras después; no afecta a agentes, orquestaciones ni kanban.",
+      "**Un aviso en la barra de estado**: mientras la consola activa corre Codex de esa forma, la barra muestra un ícono rojo de advertencia. Pasá el mouse para ver el detalle, o hacé clic para ir a la opción."
+    ],
+    "en": [
+      "**Codex without approvals or sandbox**: **Preferences → AI Mode → Codex** has a new option to run Codex without asking you and without a sandbox (`--dangerously-bypass-approvals-and-sandbox`). Codex can then run any command and touch any file, so it asks you to confirm when you turn it on, and it's off by default. It applies to Codex tabs and to `codex` typed in consoles you open afterwards; agents, orchestrations and kanban are not affected.",
+      "**A warning on the status bar**: while the active console runs Codex this way, the status bar shows a red warning icon. Hover it for the details, or click it to go to the option."
+    ]
+  },
+  {
     "version": "0.34.1",
     "date": "2026-12-12",
     "es": [
