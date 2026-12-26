@@ -1,4 +1,4 @@
-﻿import type { AgentAutonomy, AgentEngine, AgentSpec } from "$lib/core/agents-client";
+import type { AgentAutonomy, AgentEngine, AgentSpec } from "$lib/core/agents-client";
 import type { MessageKey } from "$lib/i18n/translate";
 
 type Suggestion = { icon: string; label: MessageKey; task: MessageKey };
@@ -59,6 +59,15 @@ export function identityFor(task: string) {
     [/monitor|watch/i, "👀"],
   ] as const;
   return { name, icon: icon.find(([pattern]) => pattern.test(task))?.[1] ?? "🤖" };
+}
+
+/** Changes the working folder. A folder or repository it watches moves along
+ * when it was the same one; one picked apart stays. */
+export function moveWorkDir(spec: AgentSpec, to: string): void {
+  const from = spec.workDir;
+  spec.workDir = to;
+  if (spec.triggers.watch?.path === from) spec.triggers.watch.path = to;
+  if (spec.triggers.git?.repoPath === from) spec.triggers.git.repoPath = to;
 }
 
 /** Count customized categories, independently of how many servers or contacts they contain. */

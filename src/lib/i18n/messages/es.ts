@@ -1814,7 +1814,7 @@ export const es = {
     resize: "Arrastrá para cambiar el ancho (doble clic: tamaño original)",
     empty: {
       title: "Todavía no tenés agentes",
-      text: "Un agente hace una tarea por su cuenta: revisar cambios, ordenar archivos, armar un resumen. Te guiamos paso a paso para crear el primero.",
+      text: "Un agente hace una tarea por su cuenta: revisar cambios, ordenar archivos, armar un resumen. Decí qué querés que haga, o empezá desde una plantilla.",
       create: "Crear mi primer agente",
     },
     actions: {
@@ -2344,7 +2344,7 @@ export const es = {
         entryHint: "El que arranca cuando corrés el proyecto.",
         entryNone: "Ninguno",
         limit: "Corridas por día",
-        limitHint: "Entre todos sus agentes; 0 es sin límite. Las pruebas del asistente no cuentan.",
+        limitHint: "Entre todos sus agentes; 0 es sin límite. Probar un agente no cuenta.",
         aiDescribe: "¿Qué tiene que lograr el equipo?",
         aiPlaceholder:
           "Ej.: Cada vez que hago push, que alguien revise los cambios, corra los tests y, si pasan, actualice el changelog.",
@@ -2364,7 +2364,7 @@ export const es = {
         noWarnings: "Nada para marcar.",
         runsPerDay: "Unas {n} corridas por día según sus horarios (sin contar los pedidos entre agentes).",
         integrations: "Integraciones que sugiere",
-        integrationsHint: "Sumalas desde el asistente de cada agente, en Herramientas.",
+        integrationsHint: "Sumalas en cada agente, en Más ajustes → Herramientas e integraciones.",
         graphLabel: "Diagrama del equipo",
         entryBadge: "entrada",
         loose: "Sin conexión con otros agentes",
@@ -3565,7 +3565,7 @@ export const es = {
       fromConsoles: "Desde las consolas",
       fromConsolesHint: "Lo que pueden hacer las consolas de Claude Code, Codex, Copilot, Gemini y OpenCode que abras en Termo. Cada cambio vale para las consolas que abras después.",
       consoleAgents: "Usar tus agentes",
-      consoleAgentsHint: "Se elige en cada agente: Disponible desde las consolas, en el paso Herramientas.",
+      consoleAgentsHint: "Se elige en cada agente: Disponible desde las consolas, en Más ajustes → Colaboración.",
       perAgent: "Por agente",
       outside: "Fuera de Termo",
       everyConsole: "También en consolas abiertas fuera de Termo",

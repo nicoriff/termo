@@ -1,5 +1,5 @@
-﻿import { describe, expect, it } from "vitest";
-import { defaultEngine, identityFor, needsAccess, settingsSummary, taskSuggestions } from "./agent-creation";
+import { describe, expect, it } from "vitest";
+import { defaultEngine, identityFor, moveWorkDir, needsAccess, settingsSummary, taskSuggestions } from "./agent-creation";
 import { AGENT_TEMPLATES, templateDraft } from "./agent-templates";
 import { newAgentSpec, specProblems } from "./agent-spec";
 
@@ -57,6 +57,24 @@ describe("local agent creation", () => {
     expect(folder).toHaveLength(3);
     expect(folder).toEqual(taskSuggestions("", null));
     expect(folder).not.toEqual(repo);
+  });
+
+  it("starts on the console's folder only the templates about a project", () => {
+    const draft = { ...newAgentSpec("draft"), workDir: "here" };
+    for (const template of AGENT_TEMPLATES) {
+      expect(templateDraft(draft, template, key => key, "here").workDir).toBe(template.inProject ? "here" : "");
+      expect(templateDraft(draft, template, key => key, "elsewhere").workDir).toBe("here");
+    }
+  });
+
+  it("moves what it watches along with the working folder, unless picked apart", () => {
+    const spec = { ...newAgentSpec("move"), workDir: "a" };
+    spec.triggers.watch = { path: "a" };
+    spec.triggers.git = { repoPath: "other", event: "commit" };
+    moveWorkDir(spec, "b");
+    expect(spec.workDir).toBe("b");
+    expect(spec.triggers.watch.path).toBe("b");
+    expect(spec.triggers.git.repoPath).toBe("other");
   });
 
   it("keeps the original draft intact and never grants template permissions", () => {

@@ -1815,7 +1815,7 @@ export const en: Messages = {
     resize: "Drag to change the width (double-click: original size)",
     empty: {
       title: "You don't have any agents yet",
-      text: "An agent does a task on its own: reviewing changes, tidying files, writing a summary. We'll guide you step by step through your first one.",
+      text: "An agent does a task on its own: reviewing changes, tidying files, writing a summary. Say what you want it to do, or start from a template.",
       create: "Create my first agent",
     },
     actions: {
@@ -2345,7 +2345,7 @@ export const en: Messages = {
         entryHint: "The one that starts when you run the project.",
         entryNone: "None",
         limit: "Runs a day",
-        limitHint: "For all its agents together; 0 means no limit. Tests from the wizard don't count.",
+        limitHint: "For all its agents together; 0 means no limit. Trying an agent out doesn't count.",
         aiDescribe: "What should the team achieve?",
         aiPlaceholder:
           "E.g.: Every time I push, have someone review the changes, run the tests and, if they pass, update the changelog.",
@@ -2365,7 +2365,7 @@ export const en: Messages = {
         noWarnings: "Nothing to flag.",
         runsPerDay: "About {n} runs a day from its schedules (not counting requests between agents).",
         integrations: "Integrations it suggests",
-        integrationsHint: "Add them from each agent's wizard, under Tools.",
+        integrationsHint: "Add them on each agent, under More settings → Tools & integrations.",
         graphLabel: "Team diagram",
         entryBadge: "entry",
         loose: "Not connected to other agents",
@@ -3562,7 +3562,7 @@ export const en: Messages = {
       fromConsoles: "From consoles",
       fromConsolesHint: "What the Claude Code, Codex, Copilot, Gemini and OpenCode consoles you open in Termo can do. Each change applies to consoles you open afterwards.",
       consoleAgents: "Use your agents",
-      consoleAgentsHint: "Chosen on each agent: Available from consoles, in the Tools step.",
+      consoleAgentsHint: "Chosen on each agent: Available from consoles, under More settings → Collaboration.",
       perAgent: "Per agent",
       outside: "Outside Termo",
       everyConsole: "Also in consoles opened outside Termo",

@@ -1,12 +1,22 @@
 [
   {
-    "version": "0.35.2",
+    "version": "0.36.0",
     "date": "2026-12-26",
     "es": [
+      "**Crear un agente, en una sola ventana**: el asistente de siete pasos ahora es una ventana, y alcanza con escribir qué querés que haga. La carpeta, el motor y los permisos se eligen debajo del texto; lo demás está en Más ajustes. Editar un agente abre la misma ventana.",
+      "**Plantillas nuevas**: Buscar errores, Ejecutar tests y Monitorear archivos, junto a las que ya estaban.",
+      "**Permisos sugeridos**: una plantilla o la IA ya no le dan más permisos a un agente por su cuenta; te los proponen y vos los permitís.",
+      "**Crear agente desde esta terminal**: en el menú del clic derecho de la consola. Empieza con la carpeta de esa consola y, si ahí hay un agente, con su motor.",
+      "**GitHub Actions** pasó al menú de cada agente, en Más opciones.",
       "**La rueda del mouse en Codex, en Windows 10**: en las consolas con Codex la rueda no hacía nada. Ahora sube y baja por la conversación, de a una página. En Windows 11, macOS y Linux no cambia nada.",
       "**Codex con `--no-alt-screen`**: al volver a una consola que siguió corriendo, se perdía lo que ya había salido de la pantalla. Ahora vuelve con su historial."
     ],
     "en": [
+      "**Create an agent in one window**: the seven-step wizard is now a single window, and writing what you want it to do is enough. The folder, the engine and the permissions are chosen under the text; the rest is in More settings. Editing an agent opens the same window.",
+      "**New templates**: Find bugs, Run tests and Monitor files, next to the ones already there.",
+      "**Suggested permissions**: a template or the AI no longer gives an agent more permissions by itself; they're suggested, and you allow them.",
+      "**Create agent from this terminal**: in the console's right-click menu. It starts with that console's folder and, if an agent is there, its engine.",
+      "**GitHub Actions** moved to each agent's menu, under More options.",
       "**The mouse wheel in Codex, on Windows 10**: in consoles running Codex, the wheel did nothing. It now moves through the conversation, a page at a time. Nothing changes on Windows 11, macOS and Linux.",
       "**Codex with `--no-alt-screen`**: coming back to a console that had kept running lost what had already scrolled off the screen. It now comes back with its history."
     ]

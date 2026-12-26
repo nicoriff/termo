@@ -56,13 +56,17 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
 ];
 
 /** Start from the untouched draft on each selection. Access is offered in
- * the editor and must never be granted by picking a card. */
+ * the editor and must never be granted by picking a card. `here` is the
+ * console's folder, offered by default: a template that isn't about a
+ * project (tidying up, say) doesn't start on it. */
 export function templateDraft(
   original: AgentSpec,
   chosen: AgentTemplate,
   translate: (key: MessageKey) => string,
+  here: string | null = null,
 ): AgentSpec {
   const spec = structuredClone(original);
+  if (!chosen.inProject && here && spec.workDir === here) spec.workDir = "";
   spec.icon = chosen.icon;
   spec.name = translate(chosen.name);
   spec.description = translate(chosen.description);

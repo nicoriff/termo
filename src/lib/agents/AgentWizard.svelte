@@ -5,7 +5,7 @@
   import { t } from "$lib/i18n/i18n.svelte";
   import { gitStore } from "$lib/git/git-store.svelte";
   import { aiStatusStore } from "$lib/ai-mode/ai-status-store.svelte";
-  import { defaultEngine, lastAgentEngine, rememberAgentEngine, identityFor, needsAccess, settingsSummary, taskSuggestions } from "./agent-creation";
+  import { defaultEngine, lastAgentEngine, rememberAgentEngine, identityFor, moveWorkDir, needsAccess, settingsSummary, taskSuggestions } from "./agent-creation";
   import { aiEngine } from "./ai-engine.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import {
@@ -355,7 +355,7 @@
       return;
     }
     originalDraft ??= captureDraft();
-    Object.assign(spec, templateDraft(originalDraft.spec, chosen, t));
+    Object.assign(spec, templateDraft(originalDraft.spec, chosen, t, hereFolder));
     selectedTemplate = chosen;
     manualEngine = originalDraft.manualEngine;
     autoName = autoIcon = false;
@@ -813,7 +813,7 @@
           <textarea id="agent-task" class="field big" rows="4" placeholder={t("agents.wizard.idea.placeholder")}
             value={spec.task} oninput={(e) => updateTask(e.currentTarget.value)}></textarea>
           <div class="chips">
-            <WorkingFolder bind:value={spec.workDir} here={hereFolder}
+            <WorkingFolder bind:value={() => spec.workDir, (path) => moveWorkDir(spec, path)} here={hereFolder}
               project={agentsStore.projects.find(project => project.id === spec.projectId)?.workDir} />
             <AgentChoice title={t("agents.wizard.engine.engine")} bind:opened={engineOpen}
               text={[TOOL_DISPLAY_NAMES[spec.engine], selectedModel].filter(Boolean).join(" · ")}>
