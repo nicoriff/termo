@@ -10,7 +10,7 @@
 
   // Fixed size so the position math can clamp against the window without
   // waiting on a post-render measurement — same approach as the app menu.
-  const WIDTH = 210;
+  const WIDTH = 265;
   const BASE_HEIGHT = 140;
   const FAVORITE_ROW_HEIGHT = 38;
   const MARGIN = 8;
@@ -21,7 +21,7 @@
    * tab: the click focused it), as a favorite to add or edit. Modo IA only. */
   const favorite = $derived(appConfigStore.aiModeEnabled ? favoriteDraftForFocusedTab() : null);
   const isFavorite = $derived(favorite !== null && favoritesStore.byId.has(favorite.agentSessionId));
-  const HEIGHT = $derived(BASE_HEIGHT + (favorite ? FAVORITE_ROW_HEIGHT : 0));
+  const HEIGHT = $derived(BASE_HEIGHT + (appConfigStore.aiModeEnabled ? 38 : 0) + (favorite ? FAVORITE_ROW_HEIGHT : 0));
 
   const pos = $derived.by(() => {
     if (!at) return { top: 0, left: 0 };
@@ -75,6 +75,12 @@
   <button class="context-item" role="menuitem" onclick={() => run(clearConsole)}>
     <span class="context-text">{t("edit.clear")}</span>
   </button>
+  {#if appConfigStore.aiModeEnabled}
+    <div class="context-divider"></div>
+    <button class="context-item" role="menuitem" onclick={() => run(() => uiState.openAgentWizard(null, true, "terminal"))}>
+      <span class="context-text">{t("agents.wizard.fromTerminal")}</span>
+    </button>
+  {/if}
   {#if favorite}
     <div class="context-divider"></div>
     <button class="context-item" role="menuitem" onclick={() => run(() => uiState.openFavoriteDialog(favorite))}>
@@ -95,7 +101,7 @@
   .context-menu {
     position: fixed;
     z-index: 500;
-    width: 210px;
+    width: 265px;
     display: flex;
     flex-direction: column;
     padding: 4px;

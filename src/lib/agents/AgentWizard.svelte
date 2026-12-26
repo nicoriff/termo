@@ -3,8 +3,10 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n/i18n.svelte";
+  import { gitStore } from "$lib/git/git-store.svelte";
+  import { aiStatusStore } from "$lib/ai-mode/ai-status-store.svelte";
+  import { defaultEngine, lastAgentEngine, rememberAgentEngine, identityFor, needsAccess, settingsSummary, taskSuggestions } from "./agent-creation";
   import { aiEngine } from "./ai-engine.svelte";
-  import AiEnginePicker from "./AiEnginePicker.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import {
     deleteAgent,
@@ -22,53 +24,70 @@
     type ModelOption,
     type RunEvent,
   } from "$lib/core/agents-client";
+  import AgentChoice from "./AgentChoice.svelte";
+  import WorkingFolder from "./WorkingFolder.svelte";
   import FolderField from "./FolderField.svelte";
-  import RichSelect from "./RichSelect.svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import IntegrationPicker from "./IntegrationPicker.svelte";
   import CustomConnectorForm from "./CustomConnectorForm.svelte";
   import GithubDeployPanel from "./GithubDeployPanel.svelte";
-  import { AGENT_TEMPLATES, applyTemplate, type AgentTemplate } from "./agent-templates";
+  import { AGENT_TEMPLATES, templateDraft, type AgentTemplate } from "./agent-templates";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import { sessionFolder, workspaceStore } from "$lib/layout/workspace-store.svelte";
-  import { collectTiles } from "$lib/layout/split-tree";
-  import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import type { MessageKey } from "$lib/i18n/translate";
   import { agentsStore } from "./agents-store.svelte";
   import {
     AGENT_ICONS,
-    STEP_LABEL_KEYS,
+    AUTONOMY_TITLE_KEYS,
     applyDraft,
     secretsOf,
-    WIZARD_STEPS,
     newAgentSpec,
     outsideRisk,
     specProblems,
     stepProblems,
     strongerContacts,
     withoutEchoes,
-    type WizardStep,
   } from "./agent-spec";
   import { renderMarkdownLite } from "./markdown-lite";
 
-  const SLIDE_PX = 60;
-  const SLIDE_MS = 170;
 
   const target = uiState.agentWizard!;
   const isNew = target.isNew;
-  let spec = $state(target.spec ? structuredClone($state.snapshot(target.spec)) : newAgentSpec(crypto.randomUUID()));
+  const spec = $state(target.spec ? structuredClone($state.snapshot(target.spec)) : newAgentSpec(crypto.randomUUID()));
 
-  let stepIndex = $state(0);
-  let direction = $state(1);
-  const step = $derived<WizardStep>(WIZARD_STEPS[stepIndex]);
+  const problems = $derived(specProblems(spec));
   let showProblems = $state(false);
-  const problems = $derived(stepProblems(step, spec));
+  let browsing = $state(false);
+  let selectedTemplate = $state.raw<AgentTemplate | null>(null);
+  let originalDraft: ReturnType<typeof captureDraft> | null = null;
+  const shortcuts = $derived(taskSuggestions(spec.workDir, gitStore.root));
+  let advanced = $state(false);
+  let eventsOpen = $state(Boolean(spec.triggers.watch || spec.triggers.git || spec.triggers.webhook || spec.triggers.after));
+  type Section = "tools" | "collaboration" | "git" | "limits";
+  let panel = $state<Section | "github" | null>(target.github ? "github" : null);
+  let writingGithub = $state(false);
+  let engineOpen = $state(false);
+  let instructionsOpen = $state(false);
+  let testOpen = $state(false);
+  let starting = $state(false);
+  let autoName = !spec.name;
+  let autoIcon = !spec.task;
+  let manualEngine = $state(false);
+  let requested = $state<AgentAutonomy>("read");
+  let requestedWeb = $state(false);
+  const schedule = $derived(spec.triggers.schedule);
+  const triggerCount = $derived(Object.values(spec.triggers).filter(Boolean).length);
+  const hasEvents = $derived(triggerCount > Number(Boolean(schedule)));
+  const timing = $derived(triggerCount > 1 ? "multiple" : schedule?.kind ?? (eventsOpen ? "events" : "none"));
+  const needsEvent = $derived(eventsOpen && triggerCount === 0);
+  const proposedAccess = $derived(spec.gitRole === "fixer" && requested === "read" ? "edit" : requested);
+  const offerAccess = $derived(needsAccess(spec.autonomy, proposedAccess));
   let saving = $state(false);
   let saveError = $state("");
   let dialogEl: HTMLDivElement | undefined = $state();
 
-  // The test run (step "test").
+  // Optional live test.
   let testRunId = $state<string | null>(null);
   let testEvents = $state<RunEvent[]>([]);
   let testError = $state("");
@@ -77,12 +96,19 @@
   const testRunning = $derived(testRun?.id === testRunId && testRun?.status === "running");
 
   /** The folder the focused console is in, offered as the working folder. */
-  const hereFolder = $derived.by(() => {
-    const root = workspaceStore.root;
-    if (!root) return null;
-    const tile = collectTiles(root).find((candidate) => candidate.id === workspaceStore.focusedTileId);
-    const active = tile?.sessions.find((session) => session.id === tile.activeSessionId);
-    return active ? (sessionFolder(active) ?? null) : null;
+  const active = workspaceStore.focusedSession;
+  const hereFolder = active ? sessionFolder(active) ?? null : null;
+  const fresh = isNew && !spec.task && !spec.name;
+  if (fresh && !spec.workDir && hereFolder) spec.workDir = hereFolder;
+  const terminalEngine = target.fromTerminal && active
+    ? active.agent?.tool ?? aiStatusStore.byId[active.id]?.tool : null;
+  const preferred = lastAgentEngine();
+
+  $effect(() => {
+    if (fresh && !manualEngine) {
+      const engine = defaultEngine(aiEngine.installed, terminalEngine && installed(terminalEngine) ? terminalEngine : preferred);
+      if (engine && spec.engine !== engine) chooseEngine(engine);
+    }
   });
 
   const ENGINES: { id: AgentEngine; label: string; hint: MessageKey }[] = [
@@ -110,28 +136,19 @@
     "agents.wizard.triggers.days.sat",
   ];
 
-  const AUTONOMY_ICONS: Record<AgentAutonomy, string> = { read: "👀", edit: "✏️", run: "⚡" };
-
   const installed = (engine: AgentEngine) => newTabOptions.agentClis?.[engine] !== false;
-
-  const engineOptions = $derived(
-    ENGINES.map((engine) => ({
-      value: engine.id,
-      title: engine.label,
-      text: installed(engine.id) ? t(engine.hint) : t("agents.wizard.engine.notInstalled"),
-      disabled: !installed(engine.id),
-    })),
-  );
-  const autonomyOptions = $derived(AUTONOMY.map((level) => ({ value: level.id, title: t(level.title), text: t(level.text) })));
 
   /** The models each engine's CLI offers (loaded once; missing until then). */
   let models = $state<Partial<Record<AgentEngine, ModelOption[]>>>({});
-  for (const { id: engine } of ENGINES) {
+  $effect(() => {
+    const engine = spec.engine;
+    if (!engineOpen || models[engine]) return;
     void agentModels(engine)
-      .then((list) => (models = { ...models, [engine]: list }))
-      .catch(() => (models = { ...models, [engine]: [] }));
-  }
+      .then((list) => (models[engine] = list))
+      .catch(() => (models[engine] = []));
+  });
   const engineModels = $derived(models[spec.engine] ?? []);
+  const selectedModel = $derived(engineModels.find(model => model.id === spec.model)?.name ?? spec.model);
 
   function modelLabel(model: ModelOption): string {
     return model.note ? `${model.name} · ${model.note}` : model.name;
@@ -140,22 +157,17 @@
   /** A model belongs to its engine: switching engines drops one the other
    * doesn't have. */
   function chooseEngine(engine: AgentEngine) {
+    if (spec.engine !== engine) spec.model = "";
     spec.engine = engine;
-    const list = models[engine];
-    if (spec.model && list && !list.some((model) => model.id === spec.model)) spec.model = "";
   }
 
   const GIT_ROLES = ["none", "reviewer", "fixer"] as const;
 
-  /** What the agent is for in the Git panel's reviews. One that fixes has
-   * to be able to change files, so picking that gives it the least that can. */
   function chooseGitRole(role: (typeof GIT_ROLES)[number]) {
     spec.gitRole = role;
-    if (role === "fixer" && spec.autonomy === "read") spec.autonomy = "edit";
   }
 
-  /** The other agents: contacts to choose (step "tools") and ones to
-   * follow (step "triggers"). In a team, only its own members; outside,
+  /** Contacts and predecessors. In a team, only its own members; outside,
    * nobody who's in a team. */
   const teams = $derived(new Set(agentsStore.projects.filter((project) => project.isolated).map((project) => project.id)));
   const inTeam = $derived(teams.has(spec.projectId));
@@ -166,19 +178,55 @@
         (inTeam || teams.has(other.projectId) ? other.projectId === spec.projectId : true),
     ),
   );
+  const availableContacts = $derived(others.filter(other => !spec.collaboration.contacts.includes(other.id)));
   const stronger = $derived(strongerContacts(spec, others));
-  const AUTONOMY_TITLE = Object.fromEntries(AUTONOMY.map((level) => [level.id, level.title])) as Record<
-    AgentAutonomy,
-    MessageKey
-  >;
-
   function toggleContact(id: string, on: boolean) {
     const contacts = spec.collaboration.contacts.filter((contact) => contact !== id);
     spec.collaboration.contacts = on ? [...contacts, id] : contacts;
+    if (!on && !stronger.length) spec.collaboration.allowEscalation = false;
   }
 
-  // "Build it with AI" (step "idea").
+  const counts = $derived(settingsSummary(spec));
+  const sections = $derived([
+    {
+      id: "tools",
+      title: t("agents.wizard.toolsTitle"),
+      value: spec.tools.mcp.some(server => secretsOf(server.name, missing).length)
+        ? t("agents.wizard.needsKey") : enabledCount(counts.toolsCount),
+    },
+    { id: "collaboration", title: t("agents.wizard.collaboration"), value: enabledCount(counts.collaborationCount) },
+    {
+      id: "git",
+      title: t("agents.wizard.gitTitle"),
+      value: !spec.gitRole || spec.gitRole === "none" ? t("agents.wizard.none") : t(`agents.wizard.engine.gitRoles.${spec.gitRole}`),
+    },
+    { id: "limits", title: t("agents.wizard.limitsTitle"), value: (spec.limits.timeoutMin ?? "—") + " min" },
+  ] as const);
+  const panelTitle = $derived(panel === "github" ? "GitHub Actions" : sections.find(section => section.id === panel)?.title);
+
+  function enabledCount(count: number) {
+    return count ? t("agents.wizard.activeCount", { count: String(count) }) : t("agents.wizard.disabled");
+  }
+
+  function openSection(section: Section) {
+    advanced = true;
+    panel = section;
+    void tick().then(() => dialogEl?.querySelector<HTMLButtonElement>(".settings .back")?.focus());
+  }
+
+  function backToEditor() {
+    if (picking) {
+      picking = null;
+      return;
+    }
+    const previous = panel;
+    panel = null;
+    void tick().then(() => dialogEl?.querySelector<HTMLButtonElement>('[data-section="' + previous + '"]')?.focus());
+  }
+
+  // Optional AI draft.
   let drafting = $state(false);
+  const busy = $derived(saving || drafting || starting || testRunning || writingGithub);
   let draftError = $state("");
   /** The AI's word on its choices, shown until the user moves on. */
   let draftNote = $state("");
@@ -201,7 +249,7 @@
     }
   }
 
-  /** The local webhook (step "triggers"): its address and a ready-made call. */
+  /** The local webhook: its address and a ready-made call. */
   let webhookInfo = $state<{ port: number; listening: boolean } | null>(null);
   void agentsWebhook()
     .then((info) => (webhookInfo = info))
@@ -230,26 +278,54 @@
 
   /** Which way of adding an integration is open, if any. */
   let picking = $state<"registry" | "custom" | null>(null);
-  /** The GitHub Actions panel of the last step. */
-  let showGithub = $state(Boolean(target.spec?.deploy.github));
+
   /** Every secret stored while the wizard is open, kept or not. */
   const addedSecrets: string[] = [];
 
+  function updateTask(task: string) {
+    const previous = spec.task;
+    spec.task = task;
+    const identity = identityFor(task);
+    if (autoName) spec.name = identity.name;
+    if (autoIcon) spec.icon = identity.icon;
+    if (fresh || spec.description === previous) spec.description = task.trim();
+    if (!task.trim() && fresh) {
+      autoName = autoIcon = true;
+      requested = "read";
+      requestedWeb = false;
+      spec.name = "";
+      spec.icon = AGENT_ICONS[0];
+    }
+    draftNote = "";
+    draftError = "";
+  }
+
+  function propose(candidate: typeof spec) {
+    requested = candidate.autonomy;
+    requestedWeb = candidate.tools.web;
+    if (autoName) spec.name = candidate.name;
+    if (autoIcon) spec.icon = candidate.icon;
+    spec.task = candidate.task;
+    spec.instructions = candidate.instructions;
+    if (fresh || candidate.triggers.schedule) spec.triggers.schedule = candidate.triggers.schedule;
+    spec.description = candidate.description;
+    autoName = autoIcon = false;
+  }
+
   async function buildWithAi() {
-    const drafter = aiEngine.value;
-    if (!spec.description.trim() || drafting || !drafter) return;
+    if (!spec.task.trim() || busy || !installed(spec.engine)) return;
     drafting = true;
     draftError = "";
     try {
-      const draft = await draftAgent(spec.description.trim(), spec.workDir, drafter);
-      applyDraft(spec, draft);
-      // An agent on an engine that isn't installed couldn't run: it goes on
-      // the one that just drafted it.
-      if (!installed(spec.engine)) chooseEngine(drafter);
+      const draft = await draftAgent(spec.task.trim(), spec.workDir, spec.engine);
+      const candidate = $state.snapshot(spec);
+      candidate.description = spec.task.trim();
+      applyDraft(candidate, draft);
+      propose(candidate);
       suggestions = draft.integrations;
       draftNote = draft.explanation;
-      direction = 1;
-      stepIndex = WIZARD_STEPS.indexOf("logic");
+      instructionsOpen = Boolean(spec.instructions);
+      if (suggestions.length) openSection("tools");
     } catch (reason) {
       draftError = String(reason);
     } finally {
@@ -257,11 +333,63 @@
     }
   }
 
+  function captureDraft() {
+    return {
+      spec: $state.snapshot(spec), autoName, autoIcon, manualEngine, eventsOpen,
+      requested, requestedWeb, draftNote, draftError, suggestions: $state.snapshot(suggestions),
+      instructionsOpen, advanced,
+    };
+  }
+
+  function showGallery(open: boolean) {
+    browsing = open;
+    void tick().then(() => {
+      const selector = open ? (selectedTemplate ? ".template.selected" : ".template") : ".browse";
+      dialogEl?.querySelector<HTMLElement>(selector)?.focus();
+    });
+  }
+
   function useTemplate(chosen: AgentTemplate) {
-    applyTemplate(spec, chosen, (key) => t(key), hereFolder);
-    draftNote = "";
-    direction = 1;
-    stepIndex = WIZARD_STEPS.indexOf("logic");
+    if (chosen === selectedTemplate) {
+      showGallery(false);
+      return;
+    }
+    originalDraft ??= captureDraft();
+    Object.assign(spec, templateDraft(originalDraft.spec, chosen, t));
+    selectedTemplate = chosen;
+    manualEngine = originalDraft.manualEngine;
+    autoName = autoIcon = false;
+    eventsOpen = Boolean(spec.triggers.watch);
+    requested = chosen.autonomy;
+    requestedWeb = chosen.web;
+    draftNote = draftError = saveError = "";
+    suggestions = [];
+    instructionsOpen = advanced = testOpen = showProblems = false;
+    browsing = false;
+    void tick().then(() => dialogEl?.querySelector<HTMLTextAreaElement>("#agent-task")?.focus());
+  }
+
+  function removeTemplate() {
+    if (!originalDraft) return;
+    Object.assign(spec, originalDraft.spec);
+    ({ autoName, autoIcon, manualEngine, eventsOpen, requested, requestedWeb,
+      draftNote, draftError, suggestions, instructionsOpen, advanced } = originalDraft);
+    originalDraft = null;
+    selectedTemplate = null;
+    testOpen = showProblems = false;
+    saveError = "";
+    void tick().then(() => dialogEl?.querySelector<HTMLTextAreaElement>("#agent-task")?.focus());
+  }
+
+  function frequency(template: AgentTemplate): string {
+    if (template.watch) return t("agents.wizard.idea.watch");
+    const plan = template.schedule;
+    if (!plan) return t("agents.wizard.manual");
+    if (plan.kind === "interval") return t("agents.wizard.idea.perMinutes", { minutes: String(plan.minutes) });
+    const days = plan.weekdays.join() === "1,2,3,4,5"
+      ? t("agents.wizard.idea.workdays")
+      : plan.weekdays.map((day) => t(WEEKDAY_KEYS[day])).join(", ");
+    return [days, plan.at].filter(Boolean).join(" ");
   }
 
   function addIntegration(server: McpServer, secrets: string[]) {
@@ -283,44 +411,31 @@
 
   onMount(() => {
     newTabOptions.refresh();
-    void tick().then(() => dialogEl?.querySelector<HTMLElement>("textarea, input")?.focus());
+    void tick().then(() => dialogEl?.querySelector<HTMLElement>(target.github ? ".settings button" : "#agent-task")?.focus());
     let unlisten: (() => void) | null = null;
+    let disposed = false;
     void onAgentRunEvent((stepEvent) => {
       if (stepEvent.agentId !== spec.id || stepEvent.runId !== testRunId) return;
       testEvents = [...testEvents, stepEvent.event];
-    }).then((stop) => (unlisten = stop));
-    return () => unlisten?.();
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   });
 
-  function go(index: number) {
-    if (index > stepIndex) {
-      // Forward only past a complete step; back and to done steps always.
-      for (let i = stepIndex; i < index; i++) {
-        if (stepProblems(WIZARD_STEPS[i], spec).length > 0) {
-          stepIndex = i;
-          showProblems = true;
-          return;
-        }
-      }
-    }
-    // Moving on from the idea: its description seeds the task.
-    if (step === "idea" && !spec.task.trim() && spec.description.trim()) spec.task = spec.description.trim();
-    direction = index > stepIndex ? 1 : -1;
-    showProblems = false;
-    if (step !== "idea") draftNote = "";
-    stepIndex = index;
-    void tick().then(() => dialogEl?.querySelector<HTMLElement>(".step-body textarea, .step-body input")?.focus());
-  }
-
-  function next() {
-    if (problems.length > 0) {
-      showProblems = true;
-      return;
-    }
-    if (stepIndex < WIZARD_STEPS.length - 1) go(stepIndex + 1);
+  function valid() {
+    showProblems = true;
+    if (stepProblems("engine", spec).length) openSection("limits");
+    if (stepProblems("triggers", spec).length && hasEvents) eventsOpen = true;
+    return !needsEvent && !problems.length;
   }
 
   async function close() {
+    if (saving || starting || writingGithub) return;
     if (testRunning) await agentsStore.stop(spec.id);
     // A new agent that was only tried out leaves no trace.
     if (isNew && testedOnce && !agentsStore.agents.some((agent) => agent.id === spec.id)) {
@@ -333,19 +448,13 @@
   }
 
   async function save() {
-    const missing = specProblems(spec);
-    if (missing.length > 0) {
-      const at = WIZARD_STEPS.findIndex((candidate) => stepProblems(candidate, spec).length > 0);
-      direction = -1;
-      stepIndex = at;
-      showProblems = true;
-      return;
-    }
+    if (busy || (!target.github && !valid())) return;
     saving = true;
     saveError = "";
     try {
       spec.name = spec.name.trim();
       await agentsStore.save(spec);
+      if (!target.github && installed(spec.engine)) rememberAgentEngine(spec.engine);
       const unused = [...new Set([...savedSecrets, ...addedSecrets])].filter((name) => !spec.secrets.includes(name));
       void forgetAgentSecrets(spec.id, unused).catch(() => {});
       agentsStore.setOpen(true);
@@ -358,6 +467,10 @@
   }
 
   async function test() {
+    if (busy || !valid()) return;
+    testOpen = starting = true;
+    testRunId = null;
+    void tick().then(() => dialogEl?.querySelector(".test-log")?.scrollIntoView({ block: "nearest" }));
     testError = "";
     testEvents = [];
     try {
@@ -366,13 +479,24 @@
       testRunId = started.id;
     } catch (reason) {
       testError = String(reason);
+    } finally {
+      starting = false;
     }
   }
 
-  function setSchedule(kind: "none" | "interval" | "daily") {
+  function selectTiming(kind: string) {
+    if (kind === "none") {
+      spec.triggers = { schedule: null, watch: null, git: null, webhook: null, after: null };
+      eventsOpen = false;
+      return;
+    }
+    if (kind === "events") {
+      eventsOpen = true;
+      return;
+    }
+    if (!hasEvents) eventsOpen = false;
     if (kind === (spec.triggers.schedule?.kind ?? "none")) return;
-    if (kind === "none") spec.triggers.schedule = null;
-    else if (kind === "interval") spec.triggers.schedule = { kind: "interval", minutes: 60 };
+    if (kind === "interval") spec.triggers.schedule = { kind: "interval", minutes: 60 };
     else spec.triggers.schedule = { kind: "daily", at: "09:00", weekdays: [] };
   }
 
@@ -388,11 +512,13 @@
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
-      void close();
+      if (panel && panel !== "github") backToEditor();
+      else if (browsing) showGallery(false);
+      else void close();
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      if (stepIndex === WIZARD_STEPS.length - 1) void save();
-      else next();
+      if (panel && panel !== "github") return;
+      if (!browsing) void save();
     }
   }
 </script>
@@ -401,6 +527,13 @@
      pointer (Try it → Stop) drops focus to <body>, and the keys still have
      to work then. -->
 <svelte:window onkeydown={onKeydown} />
+
+{#snippet info(text: string)}
+  <details class="info">
+    <summary>{t("agents.wizard.details")}</summary>
+    <p class="hint">{text}</p>
+  </details>
+{/snippet}
 
 {#snippet chevron()}
   <svg class="fold-chevron" viewBox="0 0 6 10" width="6" height="10" aria-hidden="true">
@@ -413,367 +546,187 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
     class="wizard"
+    class:browsing
+    class:in-settings={!!panel}
     role="dialog"
     aria-modal="true"
-    aria-label={isNew ? t("agents.wizard.titleNew") : t("agents.wizard.titleEdit")}
+    aria-label={panel ? panelTitle : browsing ? t("agents.wizard.idea.templates") : isNew ? t("agents.wizard.titleNew") : t("agents.wizard.titleEdit")}
     tabindex="-1"
     bind:this={dialogEl}
     transition:fly={{ y: -16, duration: 180, easing: cubicOut }}
     onpointerdown={(e) => e.stopPropagation()}
   >
-    <header class="wizard-header">
-      <span class="wizard-icon">{spec.icon}</span>
-      <div class="wizard-heading">
-        <span class="wizard-title">{isNew ? t("agents.wizard.titleNew") : t("agents.wizard.titleEdit")}</span>
-        {#if spec.name}<span class="wizard-sub">{spec.name}</span>{/if}
-      </div>
-      <button class="close-button" aria-label={t("agents.wizard.cancel")} onclick={() => void close()}>
-        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
-      </button>
-    </header>
-
-    <nav class="stepper" aria-label={t("agents.wizard.progress")}>
-      {#each WIZARD_STEPS as candidate, index (candidate)}
-        <button
-          class="stepper-item"
-          class:current={index === stepIndex}
-          class:done={index < stepIndex}
-          aria-current={index === stepIndex ? "step" : undefined}
-          onclick={() => go(index)}
-        >
-          <span class="stepper-number">{index < stepIndex ? "✓" : index + 1}</span>
-          <span class="stepper-label">{t(STEP_LABEL_KEYS[candidate])}</span>
-        </button>
-      {/each}
-    </nav>
-
-    <div class="step-viewport">
-      {#key step}
-        <div class="step-body" in:fly={{ x: SLIDE_PX * direction, duration: SLIDE_MS, easing: cubicOut, opacity: 0 }}>
-          {#if step === "idea"}
-            <h2>{t("agents.wizard.idea.title")}</h2>
-            <p class="explain">{t("agents.wizard.idea.explain")}</p>
-            <textarea
-              class="field big"
-              rows="5"
-              placeholder={t("agents.wizard.idea.placeholder")}
-              bind:value={spec.description}
-              disabled={drafting}
-            ></textarea>
-            <AiEnginePicker
-              id="agent-draft-engine"
-              label={t("agents.wizard.idea.draftEngine")}
-              hint={t("agents.wizard.idea.draftEngineHint", { step: t("agents.wizard.steps.engine") })}
-              disabled={drafting}
-            />
-            <div class="row">
-              <button
-                class="button primary"
-                disabled={drafting || !spec.description.trim() || !aiEngine.value}
-                onclick={() => void buildWithAi()}
-              >
-                ✨ {t("agents.wizard.idea.buildWithAi")}
-              </button>
-              <span class="hint" class:working={drafting}>
-                {drafting
-                  ? t("agents.wizard.idea.thinking")
-                  : aiEngine.value
-                    ? t("agents.wizard.idea.aiHint")
-                    : t("agents.aiEngine.none")}
+    {#if browsing}
+      <header class="wizard-header gallery">
+        <button class="button" onclick={() => showGallery(false)}>← {t("agents.wizard.back")}</button>
+        <span class="wizard-title">{t("agents.wizard.idea.templates")}</span>
+        <span class="fold-count">{AGENT_TEMPLATES.length}</span>
+      </header>
+      <div class="editor gallery">
+        <p class="gallery-intro">{t("agents.wizard.idea.choose")}</p>
+        <div class="templates">
+          {#each AGENT_TEMPLATES as template (template.id)}
+            <button class="template" class:selected={template === selectedTemplate}
+              aria-pressed={template === selectedTemplate} onclick={() => useTemplate(template)}>
+              <span class="card-title"><span class="template-icon">{template.icon}</span>{t(template.name)}</span>
+              <span class="card-text">{t(template.description)}</span>
+              <span class="metadata">
+                <span>{t(AUTONOMY_TITLE_KEYS[template.autonomy])}</span>
+                <span>{frequency(template)}</span>
+                {#if template.web}<span>{t("agents.wizard.tools.web")}</span>{/if}
               </span>
-            </div>
-            {#if draftError}<p class="error">{draftError}</p>{/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
 
-            <details class="group fold">
-              <summary>
-                {@render chevron()}
-                <span class="group-title">{t("agents.wizard.idea.templates")}</span>
-                <span class="fold-count">{AGENT_TEMPLATES.length}</span>
-              </summary>
-              <div class="templates">
-                {#each AGENT_TEMPLATES as template (template.id)}
-                  <button class="template" disabled={drafting} onclick={() => useTemplate(template)}>
-                    <span class="template-icon">{template.icon}</span>
-                    <span class="template-text">
-                      <span class="card-title">{t(template.name)}</span>
-                      <span class="card-text">{t(template.description)}</span>
-                    </span>
-                  </button>
-                {/each}
-              </div>
-            </details>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.idea.icon")}</div>
-              <div class="icons">
-                {#each AGENT_ICONS as icon (icon)}
-                  <button class="icon-choice" class:selected={spec.icon === icon} onclick={() => (spec.icon = icon)}>{icon}</button>
-                {/each}
-              </div>
-            </section>
-          {:else if step === "logic"}
-            {#if draftNote}
-              <div class="ai-note">
-                <span class="ai-note-title">✨ {t("agents.wizard.idea.drafted")}</span>
-                {draftNote}
-              </div>
-            {/if}
-            <h2>{t("agents.wizard.logic.title")}</h2>
-            <p class="explain">{t("agents.wizard.logic.explain")}</p>
-            <section class="group">
-              <label class="group-title" for="agent-name">{t("agents.wizard.logic.name")}</label>
-              <input id="agent-name" class="field" placeholder={t("agents.wizard.logic.namePlaceholder")} bind:value={spec.name} />
-            </section>
-            <section class="group">
-              <label class="group-title" for="agent-task">{t("agents.wizard.logic.task")}</label>
-              <p class="group-hint">{t("agents.wizard.logic.taskHint")}</p>
-              <textarea id="agent-task" class="field" rows="3" placeholder={t("agents.wizard.logic.taskPlaceholder")} bind:value={spec.task}
-              ></textarea>
-            </section>
-            <section class="group">
-              <label class="group-title" for="agent-logic">{t("agents.wizard.logic.instructions")}</label>
-              <p class="group-hint">{t("agents.wizard.logic.instructionsHint")}</p>
-              <textarea
-                id="agent-logic"
-                class="field mono"
-                rows="7"
-                placeholder={t("agents.wizard.logic.instructionsPlaceholder")}
-                bind:value={spec.instructions}
-              ></textarea>
-            </section>
-          {:else if step === "engine"}
-            <h2>{t("agents.wizard.engine.title")}</h2>
-            <p class="explain">{t("agents.wizard.engine.explain")}</p>
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.engine.engine")}</div>
-              <p class="group-hint">{t("agents.wizard.engine.engineHint")}</p>
-              <RichSelect label={t("agents.wizard.engine.engine")} options={engineOptions} value={spec.engine} onpick={chooseEngine}>
-                {#snippet icon(engine)}<ConsoleIcon kind={engine} size={16} />{/snippet}
-              </RichSelect>
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.engine.autonomy")}</div>
-              <p class="group-hint">{t("agents.wizard.engine.autonomyHint")}</p>
-              <RichSelect
-                label={t("agents.wizard.engine.autonomy")}
-                options={autonomyOptions}
-                value={spec.autonomy}
-                onpick={(level) => (spec.autonomy = level)}
-              >
-                {#snippet icon(level)}{AUTONOMY_ICONS[level]}{/snippet}
-              </RichSelect>
-              {#if risk}
-                <p class="warning">
-                  ⚠ {t(risk === "run" ? "agents.wizard.untrustedWarning" : "agents.wizard.leakWarning")}
-                </p>
-              {/if}
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.engine.gitRole")}</div>
-              <p class="group-hint">{t("agents.wizard.engine.gitRoleHint")}</p>
-              <div class="chips">
-                {#each GIT_ROLES as role (role)}
-                  <button class="chip" class:selected={(spec.gitRole ?? "none") === role} onclick={() => chooseGitRole(role)}>
-                    {t(`agents.wizard.engine.gitRoles.${role}`)}
-                  </button>
-                {/each}
-              </div>
-              {#if spec.gitRole === "reviewer"}
-                <p class="group-hint">{t("agents.wizard.engine.gitRoleReviewer")}</p>
-              {:else if spec.gitRole === "fixer"}
-                <p class="group-hint">{t("agents.wizard.engine.gitRoleFixer")}</p>
-                {#if spec.autonomy === "read"}
-                  <p class="warning">⚠ {t("agents.wizard.engine.gitRoleFixerNeedsEdit")}</p>
-                {/if}
-              {/if}
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.engine.workDir")}</div>
-              <p class="group-hint">{t("agents.wizard.engine.workDirHint")}</p>
-              <FolderField placeholder={t("agents.wizard.engine.workDirOwn")} bind:value={spec.workDir} />
-              <div class="chips">
-                <button class="chip" class:selected={!spec.workDir.trim()} onclick={() => (spec.workDir = "")}>
-                  {t("agents.wizard.engine.useOwn")}
-                </button>
-                {#if hereFolder}
-                  <button class="chip" class:selected={spec.workDir === hereFolder} title={hereFolder} onclick={() => (spec.workDir = hereFolder!)}>
-                    {t("agents.wizard.engine.useHere")}
-                  </button>
-                {/if}
-              </div>
-            </section>
-
-            {#if agentsStore.projects.length > 0}
-              <section class="group">
-                <label class="group-title" for="agent-project">{t("agents.wizard.engine.project")}</label>
-                <select id="agent-project" class="field" bind:value={spec.projectId}>
-                  <option value="">{t("agents.projects.loose")}</option>
-                  {#each agentsStore.projects as project (project.id)}
-                    <option value={project.id}>{project.icon} {project.name}</option>
-                  {/each}
-                </select>
-              </section>
-            {/if}
-
-            <details class="group fold">
-              <summary>
-                {@render chevron()}
-                <span class="group-title">{t("agents.wizard.advanced")}</span>
-              </summary>
-              <div class="row">
-                <label class="label inline" for="agent-model">{t("agents.wizard.engine.model")}</label>
-                <select id="agent-model" class="field" bind:value={spec.model}>
-                  <option value="">{t("agents.wizard.engine.modelDefault")}</option>
-                  {#if spec.model && !engineModels.some((model) => model.id === spec.model)}
-                    <option value={spec.model}>{t("agents.wizard.engine.modelUnlisted", { model: spec.model })}</option>
-                  {/if}
-                  {#each engineModels.filter((model) => model.main) as model (model.id)}
-                    <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-                  {/each}
-                  {#if engineModels.some((model) => !model.main)}
-                    <optgroup label={t("agents.wizard.engine.modelOthers")}>
-                      {#each engineModels.filter((model) => !model.main) as model (model.id)}
-                        <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-                      {/each}
-                    </optgroup>
-                  {/if}
-                </select>
-              </div>
-              {#if models[spec.engine] && engineModels.length === 0}
-                <p class="hint">{t("agents.wizard.engine.modelsMissing", { engine: TOOL_DISPLAY_NAMES[spec.engine] })}</p>
-              {/if}
-              <div class="row">
-                <label class="label inline" for="agent-timeout">{t("agents.wizard.engine.timeout")}</label>
-                <input id="agent-timeout" class="field narrow" type="number" min="1" bind:value={spec.limits.timeoutMin} />
-                <span class="hint">{t("agents.wizard.engine.minutes")}</span>
-              </div>
-            </details>
-          {:else if step === "tools"}
-            <h2>{t("agents.wizard.tools.title")}</h2>
-            <p class="explain">{t("agents.wizard.tools.explain")}</p>
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.tools.internet")}</div>
-              <div class="option" class:on={spec.tools.web}>
-                <label class="toggle">
-                  <input type="checkbox" bind:checked={spec.tools.web} />
-                  <span>
-                    <span class="toggle-title">{t("agents.wizard.tools.web")}</span>
-                    <span class="hint">{t("agents.wizard.tools.webHint")}</span>
-                  </span>
-                </label>
-              </div>
-            </section>
-
-            <section class="group">
-            <div class="group-title">{t("agents.wizard.tools.integrations")}</div>
-            <p class="group-hint">{t("agents.wizard.tools.integrationsHint")}</p>
-            {#each spec.tools.mcp as server (server.name)}
-              <div class="integration">
-                <span>🔌 {server.name}</span>
-                <button class="link" onclick={() => removeIntegration(server.name)}>{t("agents.integrations.remove")}</button>
-              </div>
-              {#each secretsOf(server.name, missing) as name (name)}
-                <!-- An imported agent, or a keychain that lost the value: the
-                     integration can't authenticate until it's entered here. -->
-                <div class="missing-secret">
-                  <span class="hint">🔒 {t("agents.integrations.missingSecret", { name })}</span>
-                  <div class="row">
-                    <input class="field" type="password" bind:value={secretDrafts[name]} />
-                    <button class="button" disabled={!secretDrafts[name]} onclick={() => void storeSecret(name)}>
-                      {t("agents.integrations.saveSecret")}
-                    </button>
-                  </div>
-                </div>
-              {/each}
-            {/each}
-            {#if picking === "registry"}
-              <IntegrationPicker agentId={spec.id} {suggestions} onadd={addIntegration} oncancel={() => (picking = null)} />
-            {:else if picking === "custom"}
-              <CustomConnectorForm agentId={spec.id} onadd={addIntegration} oncancel={() => (picking = null)} />
-            {:else}
-              <div class="row">
-                <button class="button" onclick={() => (picking = "registry")}>+ {t("agents.integrations.addOne")}</button>
-                <button class="button" onclick={() => (picking = "custom")}>+ {t("agents.custom.addOwn")}</button>
-              </div>
-              {#if suggestions.length > 0}
-                <p class="hint note">✨ {t("agents.integrations.aiSuggests", { list: suggestions.map((s) => s.query).join(", ") })}</p>
-              {/if}
-            {/if}
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.tools.you")}</div>
-              <div class="option" class:on={spec.collaboration.askUser ?? false}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.collaboration.askUser ?? false}
-                    onchange={(e) => (spec.collaboration.askUser = e.currentTarget.checked)}
-                  />
-                  <span>
-                    <span class="toggle-title">{t("agents.wizard.tools.askUser")}</span>
-                    <span class="hint">{t("agents.wizard.tools.askUserHint")}</span>
-                  </span>
-                </label>
-              </div>
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.tools.consoles")}</div>
-              <div class="option" class:on={spec.collaboration.fromConsoles ?? false}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.collaboration.fromConsoles ?? false}
-                    onchange={(e) => (spec.collaboration.fromConsoles = e.currentTarget.checked)}
-                  />
-                  <span>
-                    <span class="toggle-title">{t("agents.wizard.tools.fromConsoles")}</span>
-                    <span class="hint">{t("agents.wizard.tools.fromConsolesHint")}</span>
-                  </span>
-                </label>
-                {#if spec.collaboration.fromConsoles && spec.autonomy === "run"}
-                  <div class="option-body">
-                    <label class="toggle warn">
-                      <input
-                        type="checkbox"
-                        checked={spec.collaboration.consolesMayRun ?? false}
-                        onchange={(e) => (spec.collaboration.consolesMayRun = e.currentTarget.checked)}
-                      />
-                      <span>
-                        <span class="toggle-title">{t("agents.wizard.tools.consolesMayRun")}</span>
-                        <span class="hint">{t("agents.wizard.tools.consolesMayRunHint")}</span>
-                      </span>
-                    </label>
-                  </div>
-                {/if}
-              </div>
-            </section>
-
-            <section class="group">
-            <div class="group-title">{t("agents.wizard.tools.team")}</div>
-            <p class="group-hint">{t("agents.wizard.tools.teamHint")}</p>
-            {#if inTeam}
-              <p class="hint">{t("agents.wizard.tools.teamOnly")}</p>
-            {/if}
-            {#each others as other (other.id)}
-              <label class="integration contact">
-                <input
-                  type="checkbox"
-                  checked={spec.collaboration.contacts.includes(other.id)}
-                  onchange={(e) => toggleContact(other.id, e.currentTarget.checked)}
-                />
-                <span class="contact-name">{other.icon || "🤖"} {other.name}</span>
-                <span class="hint contact-level">
-                  {t(AUTONOMY_TITLE[other.autonomy])}{#if !other.enabled}{" · "}{t("agents.wizard.tools.paused")}{/if}
+    {#if panel}
+      <header class="wizard-header settings">
+        {#if panel !== "github"}
+          <button class="button back" onclick={backToEditor}>← {t("agents.wizard.back")}</button>
+        {/if}
+        <span class="wizard-title">{panelTitle}{panel === "github" ? " · " + spec.name : ""}</span>
+      </header>
+      <div class="editor settings">
+        {#if panel === "tools"}
+          <section class="group">
+            <div class="group-title">{t("agents.wizard.tools.internet")}</div>
+            <div class="option" class:on={spec.tools.web}>
+              <label class="toggle">
+                <input type="checkbox" bind:checked={spec.tools.web} />
+                <span>
+                  <span class="toggle-title">{t("agents.wizard.tools.web")}</span>
+                  <span class="hint">{t("agents.wizard.tools.webHint")}</span>
                 </span>
               </label>
-            {:else}
-              <p class="hint">{t("agents.wizard.tools.noOthers")}</p>
+            </div>
+          </section>
+
+          <section class="group">
+          <div class="group-title">{t("agents.wizard.tools.integrations")}</div>
+          <p class="group-hint">{t("agents.wizard.tools.integrationsHint")}</p>
+          {#each spec.tools.mcp as server (server.name)}
+            <div class="integration">
+              <span class="contact-name">🔌 {server.name}</span>
+              <span class="hint">{t(secretsOf(server.name, missing).length ? "agents.wizard.needsKey" : "agents.wizard.configured")}</span>
+              <button class="link" onclick={() => removeIntegration(server.name)}>{t("agents.integrations.remove")}</button>
+            </div>
+            {#each secretsOf(server.name, missing) as name (name)}
+              <!-- An imported agent, or a keychain that lost the value: the
+                   integration can't authenticate until it's entered here. -->
+              <div class="missing-secret">
+                <span class="hint">🔒 {t("agents.integrations.missingSecret", { name })}</span>
+                <div class="row">
+                  <input class="field" type="password" bind:value={secretDrafts[name]} />
+                  <button class="button" disabled={!secretDrafts[name]} onclick={() => void storeSecret(name)}>
+                    {t("agents.integrations.saveSecret")}
+                  </button>
+                </div>
+              </div>
             {/each}
+          {/each}
+          {#if picking === "registry"}
+            <IntegrationPicker agentId={spec.id} {suggestions} onadd={addIntegration} oncancel={() => (picking = null)} />
+          {:else if picking === "custom"}
+            <CustomConnectorForm agentId={spec.id} onadd={addIntegration} oncancel={() => (picking = null)} />
+          {:else}
+            <div class="row">
+              <button class="button" onclick={() => (picking = "registry")}>+ {t("agents.integrations.addOne")}</button>
+              <button class="button" onclick={() => (picking = "custom")}>+ {t("agents.custom.addOwn")}</button>
+            </div>
+            {#if suggestions.length > 0}
+              <p class="hint note">✨ {t("agents.integrations.aiSuggests", { list: suggestions.map((s) => s.query).join(", ") })}</p>
+            {/if}
+          {/if}
+          </section>
+        {:else if panel === "collaboration"}
+          <section class="group">
+            <div class="group-title">{t("agents.wizard.tools.you")}</div>
+            <div class="option" class:on={spec.collaboration.askUser ?? false}>
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  checked={spec.collaboration.askUser ?? false}
+                  onchange={(e) => (spec.collaboration.askUser = e.currentTarget.checked)}
+                />
+                <span>
+                  <span class="toggle-title">{t("agents.wizard.tools.askUser")}</span>
+                  <span class="hint">{t("agents.wizard.askNote")}</span>
+                </span>
+              </label>
+              {@render info(t("agents.wizard.tools.askUserHint"))}
+            </div>
+          </section>
+
+          <section class="group">
+            <div class="group-title">{t("agents.wizard.tools.consoles")}</div>
+            <div class="option" class:on={spec.collaboration.fromConsoles ?? false}>
+              <label class="toggle">
+                <input
+                  type="checkbox"
+                  checked={spec.collaboration.fromConsoles ?? false}
+                  onchange={(e) => (spec.collaboration.fromConsoles = e.currentTarget.checked)}
+                />
+                <span>
+                  <span class="toggle-title">{t("agents.wizard.tools.fromConsoles")}</span>
+                  <span class="hint">{t("agents.wizard.consoleNote")}</span>
+                </span>
+              </label>
+              {@render info(t("agents.wizard.tools.fromConsolesHint"))}
+              {#if spec.collaboration.fromConsoles && spec.autonomy === "run"}
+                <div class="option-body">
+                  <label class="toggle warn">
+                    <input
+                      type="checkbox"
+                      checked={spec.collaboration.consolesMayRun ?? false}
+                      onchange={(e) => (spec.collaboration.consolesMayRun = e.currentTarget.checked)}
+                    />
+                    <span>
+                      <span class="toggle-title">{t("agents.wizard.tools.consolesMayRun")}</span>
+                      <span class="hint">{t("agents.wizard.tools.consolesMayRunHint")}</span>
+                    </span>
+                  </label>
+                </div>
+              {/if}
+            </div>
+          </section>
+          <section class="group">
+            <div class="group-title">{t("agents.wizard.tools.team")}</div>
+            {#if inTeam}<p class="hint">{t("agents.wizard.tools.teamOnly")}</p>{/if}
+            <div class="option" class:on={spec.collaboration.board}>
+              <label class="toggle">
+                <input type="checkbox" bind:checked={spec.collaboration.board} />
+                <span>
+                  <span class="toggle-title">{t("agents.wizard.tools.board")}</span>
+                  <span class="hint">{t("agents.wizard.tools.boardHint")}</span>
+                </span>
+              </label>
+            </div>
+            <div class="row contacts">
+              <label for="add-contact" class="group-title">{t("agents.wizard.allowed")}</label>
+              <select class="field" id="add-contact" disabled={!availableContacts.length}
+                onchange={(event) => {
+                  toggleContact(event.currentTarget.value, true);
+                  event.currentTarget.value = "";
+                }}>
+                <option value="" disabled selected>+ {t("agents.wizard.addContact")}</option>
+                {#each availableContacts as other (other.id)}
+                  <option value={other.id}>{other.icon} {other.name} · {t(AUTONOMY_TITLE_KEYS[other.autonomy])}</option>
+                {/each}
+              </select>
+            </div>
+            {#each spec.collaboration.contacts as id (id)}
+              {@const other = others.find(agent => agent.id === id)}
+              <div class="integration contact">
+                <span class="contact-name">{other?.icon || "🤖"} {other?.name || id}</span>
+                {#if other}
+                  <span class="hint contact-level">{t(AUTONOMY_TITLE_KEYS[other.autonomy])}{#if !other.enabled} · {t("agents.wizard.tools.paused")}{/if}</span>
+                {/if}
+                <button class="link" onclick={() => toggleContact(id, false)}>{t("agents.integrations.remove")}</button>
+              </div>
+            {/each}
+            {#if !others.length}<p class="hint">{t("agents.wizard.tools.noOthers")}</p>{/if}
             {#if stronger.length > 0}
               <div class="option" class:on={spec.collaboration.allowEscalation}>
                 <label class="toggle">
@@ -787,302 +740,443 @@
                 </label>
               </div>
             {/if}
-            <div class="option" class:on={spec.collaboration.board}>
-              <label class="toggle">
-                <input type="checkbox" bind:checked={spec.collaboration.board} />
-                <span>
-                  <span class="toggle-title">{t("agents.wizard.tools.board")}</span>
-                  <span class="hint">{t("agents.wizard.tools.boardHint")}</span>
-                </span>
-              </label>
-            </div>
-            </section>
-          {:else if step === "triggers"}
-            {@const schedule = spec.triggers.schedule}
-            <h2>{t("agents.wizard.triggers.title")}</h2>
-            <p class="explain">{t("agents.wizard.triggers.explain")}</p>
-            <!-- Every way of starting on its own is the same thing here: a row
-                 that's on or off, with its settings underneath when it's on. -->
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.triggers.timeGroup")}</div>
-              <p class="group-hint">{t("agents.wizard.triggers.timeGroupHint")}</p>
-              <div class="option" class:on={schedule !== null}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={schedule !== null}
-                    onchange={(e) => setSchedule(e.currentTarget.checked ? "interval" : "none")}
-                  />
-                  <span>
-                    <span class="toggle-title">{t("agents.wizard.triggers.schedule")}</span>
-                    <span class="hint">{t("agents.wizard.triggers.scheduleHint")}</span>
-                  </span>
-                </label>
-                {#if schedule}
-                  <div class="option-body">
-                    <div class="segments" role="radiogroup" aria-label={t("agents.wizard.triggers.schedule")}>
-                      <button
-                        class="segment"
-                        class:selected={schedule.kind === "interval"}
-                        role="radio"
-                        aria-checked={schedule.kind === "interval"}
-                        onclick={() => setSchedule("interval")}
-                      >
-                        {t("agents.wizard.triggers.interval")}
-                      </button>
-                      <button
-                        class="segment"
-                        class:selected={schedule.kind === "daily"}
-                        role="radio"
-                        aria-checked={schedule.kind === "daily"}
-                        onclick={() => setSchedule("daily")}
-                      >
-                        {t("agents.wizard.triggers.daily")}
-                      </button>
-                    </div>
-                    {#if schedule.kind === "interval"}
-                      <div class="row">
-                        <span class="label inline">{t("agents.wizard.triggers.every")}</span>
-                        <input class="field narrow" type="number" min="1" bind:value={schedule.minutes} />
-                        <span class="hint">{t("agents.wizard.engine.minutes")}</span>
-                      </div>
-                    {:else if schedule.kind === "daily"}
-                      <div class="row">
-                        <span class="label inline">{t("agents.wizard.triggers.at")}</span>
-                        <input class="field narrow" type="time" bind:value={schedule.at} />
-                      </div>
-                      <div class="chips">
-                        {#each WEEKDAY_KEYS as key, day (key)}
-                          <button class="chip" class:selected={schedule.weekdays.includes(day)} onclick={() => toggleDay(day)}>{t(key)}</button>
-                        {/each}
-                      </div>
-                      <p class="hint">{t("agents.wizard.triggers.daysHint")}</p>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            </section>
-
-            <section class="group">
-              <div class="group-title">{t("agents.wizard.triggers.eventsGroup")}</div>
-              <p class="group-hint">{t("agents.wizard.triggers.eventsGroupHint")}</p>
-
-              <div class="option" class:on={spec.triggers.watch !== null}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.triggers.watch !== null}
-                    onchange={(e) => (spec.triggers.watch = e.currentTarget.checked ? { path: spec.workDir || hereFolder || "" } : null)}
-                  />
-                  <span>
-                    <span class="toggle-title">📁 {t("agents.wizard.triggers.watch")}</span>
-                    <span class="hint">{t("agents.wizard.triggers.watchHint")}</span>
-                  </span>
-                </label>
-                {#if spec.triggers.watch}
-                  <div class="option-body">
-                    <FolderField placeholder={t("agents.wizard.triggers.watchPlaceholder")} bind:value={spec.triggers.watch.path} />
-                  </div>
-                {/if}
-              </div>
-
-              <div class="option" class:on={spec.triggers.git !== null}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.triggers.git !== null}
-                    onchange={(e) =>
-                      (spec.triggers.git = e.currentTarget.checked
-                        ? { repoPath: spec.workDir || hereFolder || "", event: "commit" }
-                        : null)}
-                  />
-                  <span>
-                    <span class="toggle-title">🌿 {t("agents.wizard.triggers.git")}</span>
-                    <span class="hint">{t("agents.wizard.triggers.gitHint")}</span>
-                  </span>
-                </label>
-                {#if spec.triggers.git}
-                  <div class="option-body">
-                    <div class="row">
-                      <FolderField placeholder={t("agents.wizard.triggers.gitPlaceholder")} bind:value={spec.triggers.git.repoPath} />
-                      <select class="field narrow wide" bind:value={spec.triggers.git.event} aria-label={t("agents.wizard.triggers.gitEvent")}>
-                        <option value="commit">{t("agents.wizard.triggers.gitCommit")}</option>
-                        <option value="push">{t("agents.wizard.triggers.gitPush")}</option>
-                      </select>
-                    </div>
-                  </div>
-                {/if}
-              </div>
-
-              <div class="option" class:on={spec.triggers.webhook !== null}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.triggers.webhook !== null}
-                    onchange={(e) => (spec.triggers.webhook = e.currentTarget.checked ? { token: newToken() } : null)}
-                  />
-                  <span>
-                    <span class="toggle-title">🔗 {t("agents.wizard.triggers.webhook")}</span>
-                    <span class="hint">{t("agents.wizard.triggers.webhookHint")}</span>
-                  </span>
-                </label>
-                {#if spec.triggers.webhook}
-                  <div class="option-body webhook">
-                    {#if webhookInfo && !webhookInfo.listening}
-                      <p class="error">{t("agents.wizard.triggers.webhookDown", { port: String(webhookInfo.port) })}</p>
-                    {/if}
-                    <div class="command">
-                      <code>{curlExample}</code>
-                      <button class="button small" onclick={() => void copyCurl()}>
-                        {copiedCurl ? t("agents.github.copied") : t("agents.github.copy")}
-                      </button>
-                    </div>
-                    <p class="hint">
-                      {t("agents.wizard.triggers.webhookBody")}
-                      <button class="link" onclick={() => spec.triggers.webhook && (spec.triggers.webhook.token = newToken())}>
-                        {t("agents.wizard.triggers.webhookNewToken")}
-                      </button>
-                    </p>
-                  </div>
-                {/if}
-              </div>
-
-              <div class="option" class:on={spec.triggers.after !== null}>
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    checked={spec.triggers.after !== null}
-                    disabled={others.length === 0 && !spec.triggers.after}
-                    onchange={(e) =>
-                      (spec.triggers.after = e.currentTarget.checked
-                        ? { agentId: others.length === 1 ? others[0].id : "", on: "success" }
-                        : null)}
-                  />
-                  <span>
-                    <span class="toggle-title">🤖 {t("agents.wizard.triggers.after")}</span>
-                    <span class="hint">
-                      {others.length === 0 ? t("agents.wizard.triggers.afterNone") : t("agents.wizard.triggers.afterHint")}
-                    </span>
-                  </span>
-                </label>
-                {#if spec.triggers.after}
-                  <div class="option-body">
-                    <div class="row">
-                      <select class="field" bind:value={spec.triggers.after.agentId} aria-label={t("agents.wizard.triggers.afterAgent")}>
-                        <option value="" disabled>{t("agents.wizard.triggers.afterPick")}</option>
-                        {#each others as other (other.id)}
-                          <option value={other.id}>{other.icon || "🤖"} {other.name}</option>
-                        {/each}
-                      </select>
-                      <select class="field narrow wide" bind:value={spec.triggers.after.on} aria-label={t("agents.wizard.triggers.afterOn")}>
-                        <option value="success">{t("agents.wizard.triggers.afterSuccess")}</option>
-                        <option value="failure">{t("agents.wizard.triggers.afterFailure")}</option>
-                        <option value="any">{t("agents.wizard.triggers.afterAny")}</option>
-                      </select>
-                    </div>
-                  </div>
-                {/if}
-              </div>
-            </section>
-            {#if risk}
-              <p class="warning">
-                ⚠ {t(risk === "run" ? "agents.wizard.untrustedWarning" : "agents.wizard.leakWarning")}
-              </p>
-            {/if}
-            <p class="hint note">{t("agents.wizard.triggers.onlyOpen")}</p>
-          {:else if step === "test"}
-            <h2>{t("agents.wizard.test.title")}</h2>
-            <p class="explain">{t("agents.wizard.test.explain")}</p>
-            <div class="row">
-              {#if testRunning}
-                <button class="button" onclick={() => void agentsStore.stop(spec.id)}>{t("agents.actions.stop")}</button>
-                <span class="hint working">{testRun?.activity || t("agents.run.working")}</span>
-              {:else}
-                <button class="button primary" onclick={() => void test()}>
-                  {testRunId ? t("agents.wizard.test.again") : t("agents.wizard.test.run")}
-                </button>
-              {/if}
-            </div>
-            {#if testError}<p class="error">{testError}</p>{/if}
-            <div class="test-log">
-              {#each withoutEchoes(testEvents) as event, index (index)}
-                {#if event.kind === "tool"}
-                  <div class="test-step mono"><b>{event.tool}</b> {event.text}</div>
-                {:else if event.kind === "text" || event.kind === "result"}
-                  <div class="test-step" class:result={event.kind === "result"}>{@html renderMarkdownLite(event.text)}</div>
-                {/if}
-              {:else}
-                <p class="hint">{t("agents.wizard.test.empty")}</p>
-              {/each}
-              {#if testRun && testRun.id === testRunId && testRun.status !== "running" && testRun.status !== "success"}
-                <p class="error">{testRun.summary}</p>
-              {/if}
-            </div>
-          {:else if step === "deploy"}
-            <h2>{t("agents.wizard.deploy.title")}</h2>
-            <p class="explain">{t("agents.wizard.deploy.explain")}</p>
-            <div class="cards three">
-              <div class="card selected static">
-                <span class="card-title">💻 {t("agents.wizard.deploy.local")}</span>
-                <span class="card-text">{t("agents.wizard.deploy.localText")}</span>
-              </div>
-              <button
-                class="card"
-                class:selected={showGithub}
-                disabled={spec.engine !== "claude"}
-                onclick={() => (showGithub = !showGithub)}
-              >
-                <span class="card-title">GitHub Actions</span>
-                <span class="card-text">
-                  {spec.engine === "claude" ? t("agents.wizard.deploy.githubText") : t("agents.wizard.deploy.githubClaudeOnly")}
-                </span>
-                {#if spec.deploy.github}<span class="badge">✓ {t("agents.wizard.deploy.githubDone")}</span>{/if}
+            {@render info(t("agents.wizard.tools.teamHint"))}
+          </section>
+        {:else if panel === "git"}
+        <section class="group">
+          <div class="group-title">{t("agents.wizard.engine.gitRole")}</div>
+          <p class="group-hint">{t("agents.wizard.engine.gitRoleHint")}</p>
+          <div class="chips">
+            {#each GIT_ROLES as role (role)}
+              <button class="chip" class:selected={(spec.gitRole ?? "none") === role} onclick={() => chooseGitRole(role)}>
+                {t(`agents.wizard.engine.gitRoles.${role}`)}
               </button>
-              <div class="card static disabled">
-                <span class="card-title">Vercel</span>
-                <span class="card-text">{t("agents.wizard.deploy.vercelText")}</span>
-                <span class="badge">{t("agents.wizard.deploy.soon")}</span>
-              </div>
-            </div>
-            {#if showGithub && spec.engine === "claude"}
-              <GithubDeployPanel {spec} />
+            {/each}
+          </div>
+          {#if spec.gitRole === "reviewer"}
+            <p class="group-hint">{t("agents.wizard.engine.gitRoleReviewer")}</p>
+          {:else if spec.gitRole === "fixer"}
+            <p class="group-hint">{t("agents.wizard.engine.gitRoleFixer")}</p>
+            {#if spec.autonomy === "read"}
+              <p class="warning">⚠ {t("agents.wizard.engine.gitRoleFixerNeedsEdit")}</p>
             {/if}
-            <section class="group">
-              <div class="option" class:on={spec.enabled}>
-                <label class="toggle">
-                  <input type="checkbox" bind:checked={spec.enabled} />
-                  <span>
-                    <span class="toggle-title">{t("agents.wizard.deploy.enabled")}</span>
-                    <span class="hint">{t("agents.wizard.deploy.enabledHint")}</span>
-                  </span>
-                </label>
-              </div>
-            </section>
           {/if}
+        </section>
+        {:else if panel === "limits"}
+          <div class="row">
+            <label class="label inline" for="agent-timeout">{t("agents.wizard.engine.timeout")}</label>
+            <input id="agent-timeout" class="field narrow" type="number" min="1" bind:value={spec.limits.timeoutMin} />
+            <span class="hint">{t("agents.wizard.engine.minutes")}</span>
+          </div>
+          {#if stepProblems("engine", spec).length}
+            <p class="error" role="alert">{t("agents.wizard.problems.timeout")}</p>
+          {/if}
+        {:else if panel === "github"}
+          <GithubDeployPanel {spec} bind:writing={writingGithub} />
+        {/if}
+        {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+      </div>
+      <footer class="wizard-footer settings">
+        {#if panel === "github"}
+          <button class="button" disabled={busy} onclick={() => void close()}>{t("agents.wizard.cancel")}</button>
+          <button class="button primary" disabled={busy} onclick={() => void save()}>{t("agents.wizard.save")}</button>
+        {:else}
+          <button class="button primary" disabled={!!picking || (panel === "limits" && !!stepProblems("engine", spec).length)}
+            onclick={backToEditor}>{t("agents.wizard.done")}</button>
+        {/if}
+      </footer>
+    {/if}
+    <header class="wizard-header">
+      <AgentChoice icon title={t("agents.wizard.idea.icon")} text={spec.icon} disabled={busy}>
+        {#snippet children(dismiss)}
+          <div class="icons">
+            {#each AGENT_ICONS as icon (icon)}
+              <button class="icon-choice" class:selected={spec.icon === icon} aria-pressed={spec.icon === icon}
+                onclick={() => { autoIcon = false; spec.icon = icon; dismiss(); }}>{icon}</button>
+            {/each}
+          </div>
+        {/snippet}
+      </AgentChoice>
+      <div class="wizard-heading">
+        <span class="wizard-title">{isNew ? t("agents.wizard.titleNew") : t("agents.wizard.titleEdit")}</span>
+        {#if spec.name}<span class="wizard-sub">{spec.name}</span>{/if}
+      </div>
+      <button class="close-button" aria-label={t("agents.wizard.cancel")} onclick={() => void close()}>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
+      </button>
+    </header>
 
-          {#if showProblems && problems.length > 0}
-            <ul class="problems">
-              {#each problems as problem (problem)}<li>{t(problem)}</li>{/each}
-            </ul>
+    <div class="editor">
+      <fieldset disabled={busy}>
+        <h2><label for="agent-task">{t("agents.wizard.idea.title")}</label></h2>
+        <div class="composer">
+          <textarea id="agent-task" class="field big" rows="4" placeholder={t("agents.wizard.idea.placeholder")}
+            value={spec.task} oninput={(e) => updateTask(e.currentTarget.value)}></textarea>
+          <div class="chips">
+            <WorkingFolder bind:value={spec.workDir} here={hereFolder}
+              project={agentsStore.projects.find(project => project.id === spec.projectId)?.workDir} />
+            <AgentChoice title={t("agents.wizard.engine.engine")} bind:opened={engineOpen}
+              text={[TOOL_DISPLAY_NAMES[spec.engine], selectedModel].filter(Boolean).join(" · ")}>
+              {#snippet children(dismiss)}
+                <div class="engine-list">
+                  {#each ENGINES as engine}
+                    <button class="engine-item" disabled={!installed(engine.id)} aria-pressed={spec.engine === engine.id}
+                      title={t(installed(engine.id) ? engine.hint : "agents.wizard.engine.notInstalled")}
+                      onclick={() => { manualEngine = true; chooseEngine(engine.id); }}>
+                      <span>{spec.engine === engine.id ? "✓" : ""}</span>{engine.label}
+                    </button>
+                  {/each}
+                </div>
+                <div class="row">
+                  <label class="label inline" for="agent-model">{t("agents.wizard.engine.model")}</label>
+                  <select id="agent-model" class="field" bind:value={spec.model}>
+                    <option value="" title={t("agents.wizard.engine.modelDefault")}>{t("agents.wizard.defaultModel")}</option>
+                    {#if spec.model && !engineModels.some((model) => model.id === spec.model)}
+                      <option value={spec.model}>{t("agents.wizard.engine.modelUnlisted", { model: spec.model })}</option>
+                    {/if}
+                    {#each engineModels.filter((model) => model.main) as model (model.id)}
+                      <option value={model.id} title={model.description}>{modelLabel(model)}</option>
+                    {/each}
+                    {#if engineModels.some((model) => !model.main)}
+                      <optgroup label={t("agents.wizard.engine.modelOthers")}>
+                        {#each engineModels.filter((model) => !model.main) as model (model.id)}
+                          <option value={model.id} title={model.description}>{modelLabel(model)}</option>
+                        {/each}
+                      </optgroup>
+                    {/if}
+                  </select>
+                </div>
+                {#if models[spec.engine] && engineModels.length === 0}
+                  <p class="hint">{t("agents.wizard.engine.modelsMissing", { engine: TOOL_DISPLAY_NAMES[spec.engine] })}</p>
+                {/if}
+                <div class="row end">
+                  <button class="button" onclick={dismiss}>{t("agents.wizard.done")}</button>
+                </div>
+              {/snippet}
+            </AgentChoice>
+            <select class="chip" aria-label={t("agents.wizard.engine.autonomy")} bind:value={spec.autonomy} onchange={() => (requested = "read")}>
+              {#each AUTONOMY as level}
+                <option value={level.id} title={t(level.text)}>{t(level.title)}</option>
+              {/each}
+            </select>
+            <button class="button ai" disabled={!spec.task.trim() || !installed(spec.engine)} onclick={() => void buildWithAi()}>
+              ✨ {t("agents.wizard.idea.buildWithAi")}
+            </button>
+          </div>
+        </div>
+        {#if !installed(spec.engine)}<p class="warning">{t("agents.wizard.engine.notInstalled")}</p>{/if}
+        {#if drafting}<p class="hint working" role="status">{t("agents.wizard.idea.thinking")}</p>{/if}
+        {#if draftError}<p class="error">{draftError}</p>{/if}
+        {#if fresh && !spec.task.trim() && !selectedTemplate}
+          <div class="chips examples">
+            {#each shortcuts as shortcut}
+              <button class="chip" title={t(shortcut.task)} onclick={() => {
+                updateTask(t(shortcut.task));
+                dialogEl?.querySelector<HTMLTextAreaElement>("#agent-task")?.focus();
+              }}>{shortcut.icon} {t(shortcut.label)}</button>
+            {/each}
+          </div>
+        {/if}
+        {#if fresh}
+          <div class="template-bar">
+            {#if selectedTemplate}
+              <span>{selectedTemplate.icon} {t(selectedTemplate.name)}</span>
+              <button class="browse" onclick={() => showGallery(true)}>{t("agents.wizard.idea.change")}</button>
+              <button class="link" title={t("agents.wizard.idea.restore")} onclick={removeTemplate}>{t("agents.wizard.idea.remove")}</button>
+            {:else}
+              <button class="browse" onclick={() => showGallery(true)}>⊞ {t("agents.wizard.idea.templates")} →</button>
+            {/if}
+          </div>
+        {/if}
+        {#if !fresh || spec.task.trim() || selectedTemplate}
+          <div class="row">
+            <label class="label inline" for="agent-name">{t("agents.wizard.logic.name")}</label>
+            <input id="agent-name" class="field" bind:value={spec.name} oninput={() => (autoName = false)} />
+          </div>
+        {/if}
+        {#if draftNote}
+          <div class="ai-note">
+            <span class="ai-note-title">✨ {t("agents.wizard.idea.drafted")}</span>
+            {draftNote}
+          </div>
+        {/if}
+        {#if offerAccess || (requestedWeb && !spec.tools.web)}
+          <div class="warning" role="status">
+            <p>{t("agents.wizard.suggested")}</p>
+            {#if offerAccess}
+              <button class="button" onclick={() => (spec.autonomy = proposedAccess)}>{t("agents.wizard.allow")} {t(AUTONOMY_TITLE_KEYS[proposedAccess])}</button>
+            {/if}
+            {#if requestedWeb && !spec.tools.web}
+              <button class="button" onclick={() => (spec.tools.web = true)}>{t("agents.wizard.allow")} {t("agents.wizard.tools.web")}</button>
+            {/if}
+          </div>
+        {/if}
+        {#if spec.autonomy !== "read"}<p class="hint">{t(spec.autonomy === "run" ? "agents.wizard.autonomy.runText" : "agents.wizard.autonomy.editText")}</p>{/if}
+        {#if spec.tools.web || spec.tools.mcp.length}
+          <p class="hint">{[...(spec.tools.web ? [t("agents.wizard.tools.web")] : []), ...spec.tools.mcp.map(server => server.name)].join(" · ")}</p>
+        {/if}
+        {#if risk}
+          <p class="warning">
+            ⚠ {t(risk === "run" ? "agents.wizard.untrustedWarning" : "agents.wizard.leakWarning")}
+          </p>
+        {/if}
+        {#if agentsStore.projects.length > 0}
+          <section class="row timing">
+            <label class="group-title" for="agent-project">{t("agents.wizard.engine.project")}</label>
+            <select id="agent-project" class="chip" bind:value={spec.projectId}>
+              <option value="">{t("agents.projects.loose")}</option>
+              {#each agentsStore.projects as project (project.id)}
+                <option value={project.id}>{project.icon} {project.name}</option>
+              {/each}
+            </select>
+          </section>
+        {/if}
+        <div class="row timing">
+          <label class="group-title" for="schedule">{t("agents.wizard.steps.triggers")}</label>
+          {#key timing}
+            <select class="chip" id="schedule" value={timing}
+              onchange={(e) => {
+                selectTiming(e.currentTarget.value);
+                e.currentTarget.value = timing;
+              }}>
+              {#if triggerCount > 1}
+                <option value="multiple" disabled>{t("agents.wizard.activeTriggers", { count: String(triggerCount) })}</option>
+              {/if}
+              <option value="none">{t("agents.wizard.manual")}</option>
+              <option value="daily">{t("agents.wizard.triggers.daily")}</option>
+              <option value="interval">{t("agents.wizard.triggers.interval")}</option>
+              <option value="events">{t("agents.wizard.triggers.eventsGroup")}</option>
+            </select>
+          {/key}
+        </div>
+        {#if schedule?.kind === "interval"}
+          <div class="row">
+            <span class="label inline">{t("agents.wizard.triggers.every")}</span>
+            <input class="field narrow" type="number" min="1" aria-label={t("agents.wizard.engine.minutes")} bind:value={schedule.minutes} />
+            <span class="hint">{t("agents.wizard.engine.minutes")}</span>
+          </div>
+        {:else if schedule?.kind === "daily"}
+          <div class="row">
+            <span class="label inline">{t("agents.wizard.triggers.at")}</span>
+            <input class="field narrow" type="time" aria-label={t("agents.wizard.triggers.at")} bind:value={schedule.at} />
+          </div>
+          <div class="chips">
+            {#each WEEKDAY_KEYS as key, day (key)}
+              <button class="chip" class:selected={schedule.weekdays.includes(day)} aria-pressed={schedule.weekdays.includes(day)} onclick={() => toggleDay(day)}>{t(key)}</button>
+            {/each}
+          </div>
+          <p class="hint">{t("agents.wizard.triggers.daysHint")}</p>
+        {/if}
+        {#if eventsOpen}
+          {#if schedule}
+            <button class="link" onclick={() => (spec.triggers.schedule = null)}>{t("agents.wizard.removeSchedule")}</button>
+          {/if}
+          <div class="row timing">
+            <span class="group-title">{t("agents.wizard.triggers.eventsGroup")}</span>
+            {#if schedule && !hasEvents}
+              <button class="link" onclick={() => (eventsOpen = false)}>{t("agents.wizard.cancel")}</button>
+            {/if}
+          </div>
+          <p class="group-hint">{t("agents.wizard.triggers.eventsGroupHint")}</p>
+
+          <div class="option" class:on={spec.triggers.watch !== null}>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                checked={spec.triggers.watch !== null}
+                onchange={(e) => (spec.triggers.watch = e.currentTarget.checked ? { path: spec.workDir || hereFolder || "" } : null)}
+              />
+              <span>
+                <span class="toggle-title">📁 {t("agents.wizard.triggers.watch")}</span>
+                <span class="hint">{t("agents.wizard.triggers.watchHint")}</span>
+              </span>
+            </label>
+            {#if spec.triggers.watch}
+              <div class="option-body">
+                <FolderField placeholder={t("agents.wizard.triggers.watchPlaceholder")} bind:value={spec.triggers.watch.path} />
+              </div>
+            {/if}
+          </div>
+
+          <div class="option" class:on={spec.triggers.git !== null}>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                checked={spec.triggers.git !== null}
+                onchange={(e) =>
+                  (spec.triggers.git = e.currentTarget.checked
+                    ? { repoPath: spec.workDir || hereFolder || "", event: "commit" }
+                    : null)}
+              />
+              <span>
+                <span class="toggle-title">🌿 {t("agents.wizard.triggers.git")}</span>
+                <span class="hint">{t("agents.wizard.triggers.gitHint")}</span>
+              </span>
+            </label>
+            {#if spec.triggers.git}
+              <div class="option-body">
+                <div class="row">
+                  <FolderField placeholder={t("agents.wizard.triggers.gitPlaceholder")} bind:value={spec.triggers.git.repoPath} />
+                  <select class="field narrow wide" bind:value={spec.triggers.git.event} aria-label={t("agents.wizard.triggers.gitEvent")}>
+                    <option value="commit">{t("agents.wizard.triggers.gitCommit")}</option>
+                    <option value="push">{t("agents.wizard.triggers.gitPush")}</option>
+                  </select>
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <div class="option" class:on={spec.triggers.webhook !== null}>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                checked={spec.triggers.webhook !== null}
+                onchange={(e) => (spec.triggers.webhook = e.currentTarget.checked ? { token: newToken() } : null)}
+              />
+              <span>
+                <span class="toggle-title">🔗 {t("agents.wizard.triggers.webhook")}</span>
+                <span class="hint">{t("agents.wizard.triggers.webhookHint")}</span>
+              </span>
+            </label>
+            {#if spec.triggers.webhook}
+              <div class="option-body webhook">
+                {#if webhookInfo && !webhookInfo.listening}
+                  <p class="error">{t("agents.wizard.triggers.webhookDown", { port: String(webhookInfo.port) })}</p>
+                {/if}
+                <div class="command">
+                  <code>{curlExample}</code>
+                  <button class="button small" onclick={() => void copyCurl()}>
+                    {copiedCurl ? t("agents.github.copied") : t("agents.github.copy")}
+                  </button>
+                </div>
+                <p class="hint">
+                  {t("agents.wizard.triggers.webhookBody")}
+                  <button class="link" onclick={() => spec.triggers.webhook && (spec.triggers.webhook.token = newToken())}>
+                    {t("agents.wizard.triggers.webhookNewToken")}
+                  </button>
+                </p>
+              </div>
+            {/if}
+          </div>
+
+          <div class="option" class:on={spec.triggers.after !== null}>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                checked={spec.triggers.after !== null}
+                disabled={others.length === 0 && !spec.triggers.after}
+                onchange={(e) =>
+                  (spec.triggers.after = e.currentTarget.checked
+                    ? { agentId: others.length === 1 ? others[0].id : "", on: "success" }
+                    : null)}
+              />
+              <span>
+                <span class="toggle-title">🤖 {t("agents.wizard.triggers.after")}</span>
+                <span class="hint">
+                  {others.length === 0 ? t("agents.wizard.triggers.afterNone") : t("agents.wizard.triggers.afterHint")}
+                </span>
+              </span>
+            </label>
+            {#if spec.triggers.after}
+              <div class="option-body">
+                <div class="row">
+                  <select class="field" bind:value={spec.triggers.after.agentId} aria-label={t("agents.wizard.triggers.afterAgent")}>
+                    <option value="" disabled>{t("agents.wizard.triggers.afterPick")}</option>
+                    {#each others as other (other.id)}
+                      <option value={other.id}>{other.icon || "🤖"} {other.name}</option>
+                    {/each}
+                  </select>
+                  <select class="field narrow wide" bind:value={spec.triggers.after.on} aria-label={t("agents.wizard.triggers.afterOn")}>
+                    <option value="success">{t("agents.wizard.triggers.afterSuccess")}</option>
+                    <option value="failure">{t("agents.wizard.triggers.afterFailure")}</option>
+                    <option value="any">{t("agents.wizard.triggers.afterAny")}</option>
+                  </select>
+                </div>
+              </div>
+            {/if}
+          </div>
+          {#if needsEvent && showProblems}<p class="error" role="alert">{t("agents.wizard.pickEvent")}</p>{/if}
+        {/if}
+        {#if schedule || hasEvents}<p class="hint">{t("agents.wizard.triggers.onlyOpen")}</p>{/if}
+        {#if schedule || hasEvents || !spec.enabled}
+          <div class="option" class:on={spec.enabled}>
+            <label class="toggle">
+              <input type="checkbox" bind:checked={spec.enabled} />
+              <span>
+                <span class="toggle-title">{t("agents.wizard.autoEnabled")}</span>
+                <span class="hint">{t("agents.wizard.deploy.enabledHint")}</span>
+              </span>
+            </label>
+          </div>
+        {/if}
+
+        <details class="group fold" bind:open={instructionsOpen}>
+          <summary>{@render chevron()} <span class="group-title">{t("agents.wizard.logic.instructions")}</span></summary>
+          <p class="group-hint">{t("agents.wizard.logic.instructionsHint")}</p>
+          <textarea
+            aria-label={t("agents.wizard.logic.instructions")}
+            id="agent-logic"
+            class="field mono"
+            rows="7"
+            placeholder={t("agents.wizard.logic.instructionsPlaceholder")}
+            bind:value={spec.instructions}
+          ></textarea>
+        </details>
+        <details class="group fold" bind:open={advanced}>
+          <summary>
+            {@render chevron()}
+            <span class="group-title">{t("agents.wizard.advanced")}</span>
+            {#if counts.customized}
+              <span class="customized">{t("agents.wizard.customized", { count: String(counts.customized) })}</span>
+            {/if}
+          </summary>
+          {#each sections as section (section.id)}
+            <button class="setting-row" data-section={section.id} onclick={() => openSection(section.id)}>
+              <span>{section.title}</span>
+              <span class="setting-value">{section.value}</span>
+              {@render chevron()}
+            </button>
+          {/each}
+        </details>
+      </fieldset>
+      {#if testOpen}
+        {#if testRunning}<p class="hint working">{testRun?.activity || t("agents.run.working")}</p>{/if}
+        {#if testError}<p class="error">{testError}</p>{/if}
+        <div class="test-log">
+          {#each withoutEchoes(testEvents) as event, index (index)}
+            {#if event.kind === "tool"}
+              <div class="test-step mono"><b>{event.tool}</b> {event.text}</div>
+            {:else if event.kind === "text" || event.kind === "result"}
+              <div class="test-step" class:result={event.kind === "result"}>{@html renderMarkdownLite(event.text)}</div>
+            {/if}
+          {:else}
+            <p class="hint">{t("agents.wizard.test.empty")}</p>
+          {/each}
+          {#if testRun && testRun.id === testRunId && testRun.status !== "running" && testRun.status !== "success"}
+            <p class="error">{testRun.summary}</p>
           {/if}
         </div>
-      {/key}
-    </div>
-
-    <footer class="wizard-footer">
-      {#if saveError}<span class="error">{saveError}</span>{/if}
-      <span class="footer-hint">{t("agents.wizard.keysHint")}</span>
-      {#if stepIndex > 0}
-        <button class="button" onclick={() => go(stepIndex - 1)}>{t("agents.wizard.back")}</button>
       {/if}
-      {#if !isNew || stepIndex === WIZARD_STEPS.length - 1}
-        <button class="button" class:primary={stepIndex === WIZARD_STEPS.length - 1} disabled={saving} onclick={() => void save()}>
-          {isNew ? t("agents.wizard.create") : t("agents.wizard.save")}
+    </div>
+    {#if showProblems && problems.length}
+      <ul class="problems" role="alert">
+        {#each problems as problem}<li>{t(problem)}</li>{/each}
+      </ul>
+    {/if}
+    {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+    <footer class="wizard-footer">
+      <button class="button" disabled={saving || starting} onclick={() => void close()}>{t("agents.wizard.cancel")}</button>
+      <span class="footer-hint">{t("agents.wizard.keysHint")}</span>
+      {#if testRunning}
+        <button class="button" onclick={() => void agentsStore.stop(spec.id)}>{t("agents.actions.stop")}</button>
+      {:else}
+        <button class="button" disabled={busy || !spec.task.trim() || !installed(spec.engine)} title={t("agents.wizard.test.explain")} onclick={() => void test()}>
+          {t(testRunId ? "agents.wizard.test.again" : "agents.wizard.steps.test")}
         </button>
       {/if}
-      {#if stepIndex < WIZARD_STEPS.length - 1}
-        <button class="button primary" onclick={next}>{t("agents.wizard.next")}</button>
-      {/if}
+      <button class="button primary" disabled={busy || !spec.task.trim()} onclick={() => void save()}>
+        {isNew ? t("agents.wizard.create") : t("agents.wizard.save")}
+      </button>
     </footer>
   </div>
 </div>
@@ -1101,7 +1195,7 @@
     z-index: 400;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
+    align-items: center;
     pointer-events: none;
   }
 
@@ -1109,9 +1203,8 @@
     pointer-events: auto;
     display: flex;
     flex-direction: column;
-    width: min(860px, 94%);
-    height: min(640px, 88%);
-    margin-top: 5vh;
+    width: min(690px, 94%);
+    max-height: 90%;
     border: 1px solid var(--tabbar-border, #2a2a2a);
     border-radius: 10px;
     background: var(--tabbar-active-bg-solid, #1e1e1e);
@@ -1129,9 +1222,7 @@
     padding: 12px 14px 10px 18px;
   }
 
-  .wizard-icon {
-    font-size: 22px;
-  }
+
 
   .wizard-heading {
     flex: 1;
@@ -1173,76 +1264,62 @@
     background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.08));
   }
 
-  .stepper {
-    display: flex;
-    gap: 2px;
-    padding: 0 14px 10px;
-    border-bottom: 1px solid var(--tabbar-border, #2a2a2a);
+  .editor { overflow-y: auto; padding: 18px 22px; scrollbar-width: thin; }
+  fieldset { min-width: 0; padding: 0; border: 0; margin: 0; }
+  .warning p { margin: 0 0 6px; }
+  .composer {
+    margin-top: 12px;
+    padding: 10px;
+    background: var(--terminal-bg, rgba(0,0,0,.25));
+    border: 1px solid var(--tabbar-border, #414141);
+    border-radius: 10px;
   }
-
-  .stepper-item {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 6px;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11.5px;
-    opacity: 0.5;
-    cursor: pointer;
+  .composer:focus-within { border-color: var(--pane-active-border, #3a6df0); }
+  .composer textarea.field { border: 0; padding: 3px; min-height: 72px; }
+  .composer .chips, .examples { margin-top: 10px; }
+  select.chip { max-width: min(190px, 100%); field-sizing: content; }
+  select option { background: var(--tabbar-active-bg-solid, #222); }
+  .composer .button.ai { margin-left: auto; border-color: transparent; background: transparent; }
+  .timing { justify-content: space-between; flex-wrap: wrap; }
+  #schedule { max-width: 100%; }
+  .timing .group-title { margin: 0; }
+  .wizard.in-settings > :not(.settings), .wizard.browsing > :not(.gallery) { display: none; }
+  .settings > .group:first-child { margin-top: 0; padding-top: 0; border: 0; }
+  .settings .row { flex-wrap: wrap; }
+  .contacts select { min-width: 140px; }
+  .wizard-footer.settings, .row.end { justify-content: flex-end; }
+  .info { margin: 6px 0 0 22px; }
+  .info summary { cursor: pointer; font-size: 11.5px; opacity: .75; }
+  .info p { margin: 6px 0; line-height: 1.5; }
+  .setting-row, .engine-item {
+    display: flex; align-items: center; gap: 10px; border: 0; width: 100%;
+    color: inherit; background: transparent; font: inherit; text-align: left;
+    cursor: pointer; border-radius: 6px; padding: 10px;
   }
-
-  .stepper-item:hover {
-    background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.06));
+  .setting-row:hover, .engine-item:hover:enabled, .engine-item[aria-pressed="true"] {
+    background: var(--titlebar-hover-bg, rgba(255,255,255,.08));
   }
-
-  .stepper-item.current,
-  .stepper-item.done {
-    opacity: 1;
-  }
-
-  .stepper-number {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    border-radius: 50%;
-    border: 1px solid currentColor;
-    font-size: 10px;
-  }
-
-  .stepper-item.current .stepper-number {
-    border-color: var(--pane-active-border, #3a6df0);
-    background: var(--pane-active-border, #3a6df0);
-    color: #fff;
-  }
-
-  .stepper-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .step-viewport {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .step-body {
-    position: absolute;
-    inset: 0;
-    overflow-y: auto;
-    padding: 16px 22px 20px;
-    scrollbar-width: thin;
+  .setting-value, .customized { margin-left: auto; opacity: .72; font-size: 12px; text-align: right; }
+  .engine-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .engine-item { padding: 8px 5px; gap: 5px; }
+  .engine-item span { min-width: 13px; }
+  .engine-item:disabled { cursor: default; opacity: .42; }
+  #agent-model { min-width: 0; }
+  .template-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+  .template-bar span { flex: 1; font-weight: 600; }
+  .browse { background: none; border: 0; color: inherit; cursor: pointer; padding: 3px 0; font: inherit; }
+  .browse:hover { text-decoration: underline; }
+  .gallery-intro { margin: 0 0 14px; opacity: .8; line-height: 1.5; }
+  .metadata { margin-top: auto; display: flex; gap: 4px; flex-wrap: wrap; font-size: 11px; }
+  .metadata span { padding: 3px 6px; border-radius: 5px; background: var(--titlebar-hover-bg, #ffffff12); }
+  .template.selected, .template:focus-visible { border-color: var(--pane-active-border, #3a6df0); }
+  .wizard > .error, .wizard > .problems { margin: 6px 20px; max-height: 16vh; overflow: auto; }
+  .wizard-header, .wizard-footer { flex-shrink: 0; }
+  .wizard-footer { flex-wrap: wrap; }
+  @media (max-width: 560px) {
+    .wizard .footer-hint { font-size: 0; }
+    .editor { padding: 14px; }
+    .row { flex-wrap: wrap; }
   }
 
   h2 {
@@ -1251,16 +1328,9 @@
     font-weight: 600;
   }
 
-  .explain {
-    margin: 0 0 14px;
-    line-height: 1.55;
-    opacity: 0.75;
-  }
-
-  /* One concept of a step: its own block, ruled off from the one above. */
   .group {
-    margin-top: 20px;
-    padding-top: 16px;
+    margin-top: 14px;
+    padding-top: 14px;
     border-top: 1px solid var(--tabbar-border, #2a2a2a);
   }
 
@@ -1309,7 +1379,7 @@
     transition: transform 120ms ease;
   }
 
-  .fold[open] .fold-chevron {
+  .fold[open] > summary .fold-chevron {
     transform: rotate(90deg);
   }
 
@@ -1321,7 +1391,7 @@
     line-height: 16px;
   }
 
-  .fold[open] summary {
+  .fold[open] > summary {
     margin-bottom: 12px;
   }
 
@@ -1350,29 +1420,6 @@
 
   .option-body > .row:first-child {
     margin-top: 0;
-  }
-
-  .segments {
-    display: inline-flex;
-    padding: 2px;
-    border: 1px solid var(--tabbar-border, #3a3a3a);
-    border-radius: 7px;
-  }
-
-  .segment {
-    padding: 4px 12px;
-    border: none;
-    border-radius: 5px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11.5px;
-    cursor: pointer;
-  }
-
-  .segment.selected {
-    background: var(--pane-active-border, #3a6df0);
-    color: #fff;
   }
 
   .label {
@@ -1468,8 +1515,7 @@
   }
 
   .icon-choice.selected,
-  .chip.selected,
-  .card.selected {
+  .chip.selected {
     border-color: var(--pane-active-border, #3a6df0);
     background: var(--tab-focus-bg, rgba(58, 109, 240, 0.2));
   }
@@ -1485,44 +1531,6 @@
     cursor: pointer;
   }
 
-  .cards {
-    display: grid;
-    gap: 8px;
-  }
-
-  .cards.three {
-    grid-template-columns: 1fr 1fr 1fr;
-  }
-
-  .card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 10px 12px;
-    border: 1px solid var(--tabbar-border, #3a3a3a);
-    border-radius: 8px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .card:hover:not(:disabled):not(.static) {
-    background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.05));
-  }
-
-  .card:disabled,
-  .card.disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
-  .card.static {
-    cursor: default;
-  }
-
   .card-title {
     display: flex;
     align-items: center;
@@ -1534,15 +1542,6 @@
     font-size: 11.5px;
     line-height: 1.45;
     opacity: 0.7;
-  }
-
-  .badge {
-    align-self: flex-start;
-    margin-top: 2px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.1));
-    font-size: 10.5px;
   }
 
   .toggle {
@@ -1572,12 +1571,13 @@
 
   .templates {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
     gap: 8px;
   }
 
   .template {
     display: flex;
+    flex-direction: column;
     align-items: flex-start;
     gap: 10px;
     padding: 9px 11px;
@@ -1598,11 +1598,6 @@
     font-size: 18px;
   }
 
-  .template-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
 
   .ai-note {
     display: flex;
@@ -1792,9 +1787,6 @@
     opacity: 0.45;
   }
 
-  .wizard-footer .error {
-    flex: 1;
-  }
 
   @keyframes pulse {
     50% {
