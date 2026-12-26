@@ -6,12 +6,11 @@
   import { githubPreview, githubWrite, type AgentSpec, type GithubPreview } from "$lib/core/agents-client";
 
   /** The wizard's agent; the deploy record is written into it. */
-  let { spec }: { spec: AgentSpec } = $props();
+  let { spec, writing = $bindable(false) }: { spec: AgentSpec; writing?: boolean } = $props();
 
   let preview = $state<GithubPreview | null>(null);
   let error = $state("");
   let showYaml = $state(false);
-  let writing = $state(false);
   let written = $state<string | null>(null);
   let copied = $state<string | null>(null);
 

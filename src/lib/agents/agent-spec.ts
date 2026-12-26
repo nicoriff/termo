@@ -1,19 +1,8 @@
 import type { AgentAutonomy, AgentDraft, AgentSpec, RunEvent, RunRecord, RunTrigger } from "$lib/core/agents-client";
 import type { MessageKey } from "$lib/i18n/translate";
 
-/** The wizard's steps, in order. */
-export const WIZARD_STEPS = ["idea", "logic", "engine", "tools", "triggers", "test", "deploy"] as const;
-export type WizardStep = (typeof WIZARD_STEPS)[number];
-
-export const STEP_LABEL_KEYS: Record<WizardStep, MessageKey> = {
-  idea: "agents.wizard.steps.idea",
-  logic: "agents.wizard.steps.logic",
-  engine: "agents.wizard.steps.engine",
-  tools: "agents.wizard.steps.tools",
-  triggers: "agents.wizard.steps.triggers",
-  test: "agents.wizard.steps.test",
-  deploy: "agents.wizard.steps.deploy",
-};
+const VALIDATION_SECTIONS = ["logic", "engine", "triggers"] as const;
+type ValidationSection = (typeof VALIDATION_SECTIONS)[number];
 
 export const AGENT_ICONS = [
   "🤖", "🔍", "📝", "🧹", "📊", "🛠️", "📬", "🧪", "📚", "⚡",
@@ -99,9 +88,8 @@ export function applyDraft(spec: AgentSpec, draft: AgentDraft): void {
   }
 }
 
-/** What still has to be filled in before leaving `step`; empty when it's
- * complete. */
-export function stepProblems(step: WizardStep, spec: AgentSpec): MessageKey[] {
+/** Validate a group so the editor can reveal invalid fields. */
+export function stepProblems(step: ValidationSection, spec: AgentSpec): MessageKey[] {
   const problems: MessageKey[] = [];
   if (step === "logic") {
     if (!spec.name.trim()) problems.push("agents.wizard.problems.name");
@@ -169,7 +157,7 @@ export function conversationTree(runs: RunRecord[]): { run: RunRecord; depth: nu
 
 /** Every problem across the whole spec, for the final save. */
 export function specProblems(spec: AgentSpec): MessageKey[] {
-  return WIZARD_STEPS.flatMap((step) => stepProblems(step, spec));
+  return VALIDATION_SECTIONS.flatMap((step) => stepProblems(step, spec));
 }
 
 export type AgentTone = "running" | "success" | "error" | "idle" | "paused";

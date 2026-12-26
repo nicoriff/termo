@@ -535,6 +535,11 @@
               <button role="menuitem" onclick={() => ((menuFor = null), uiState.openAgentWizard(agent, false))}>
                 {t("agents.actions.edit")}
               </button>
+              <button role="menuitem" disabled={agent.engine !== "claude"}
+                title={agent.engine !== "claude" ? t("agents.wizard.deploy.githubClaudeOnly") : undefined}
+                onclick={() => ((menuFor = null), uiState.openAgentWizard(agent, false, "github"))}>
+                GitHub Actions
+              </button>
               {#if last}
                 <button role="menuitem" onclick={() => ((menuFor = null), workspaceStore.openAgentRun(agent.id, last.id, agent.name))}>
                   {t("agents.actions.runs")}

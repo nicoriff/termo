@@ -59,7 +59,7 @@ class UiState {
   closeFileTarget = $state<{ tileId: string; sessionId: string; name: string } | null>(null);
   /** The guided agent builder: the agent being edited (null for a blank
    * new one) and whether saving creates it. */
-  agentWizard = $state<{ spec: AgentSpec | null; isNew: boolean } | null>(null);
+  agentWizard = $state<{ spec: AgentSpec | null; isNew: boolean; fromTerminal: boolean; github: boolean } | null>(null);
   /** The project dialog: a new project (null) or one's settings. */
   projectDialog = $state<{ project: Project | null } | null>(null);
   /** "New orchestration": the work to plan (see OrchestrationDialog). */
@@ -255,9 +255,9 @@ class UiState {
 
   // The agents, extensions and agent launchers are Modo IA's: with it off
   // they don't open, whatever asked (a menu, the palette, a shortcut).
-  openAgentWizard(spec: AgentSpec | null, isNew: boolean): void {
+  openAgentWizard(spec: AgentSpec | null, isNew: boolean, source?: "terminal" | "github"): void {
     if (!appConfigStore.aiModeEnabled) return;
-    this.agentWizard = { spec, isNew };
+    this.agentWizard = { spec, isNew, fromTerminal: source === "terminal", github: source === "github" };
   }
 
   closeAgentWizard(): void {
