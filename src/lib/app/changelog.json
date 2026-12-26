@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.35.2",
+    "date": "2026-12-26",
+    "es": [
+      "**La rueda del mouse en Codex, en Windows 10**: en las consolas con Codex la rueda no hacía nada. Ahora sube y baja por la conversación, de a una página. En Windows 11, macOS y Linux no cambia nada.",
+      "**Codex con `--no-alt-screen`**: al volver a una consola que siguió corriendo, se perdía lo que ya había salido de la pantalla. Ahora vuelve con su historial."
+    ],
+    "en": [
+      "**The mouse wheel in Codex, on Windows 10**: in consoles running Codex, the wheel did nothing. It now moves through the conversation, a page at a time. Nothing changes on Windows 11, macOS and Linux.",
+      "**Codex with `--no-alt-screen`**: coming back to a console that had kept running lost what had already scrolled off the screen. It now comes back with its history."
+    ]
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-26",
     "es": [

@@ -149,6 +149,28 @@ mod tests {
         assert_eq!(red.fgcolor(), vt100::Color::Idx(1));
     }
 
+    /// Codex without its full screen (`--no-alt-screen`) scrolls its history
+    /// in a region above the composer: those lines are scrollback too.
+    #[test]
+    fn history_scrolled_above_a_fixed_composer_comes_back() {
+        let mut screen = Screen::new(6, 20);
+        screen.process(b"\x1b[6;1Hcomposer");
+        for i in 0..12 {
+            screen.process(format!("\x1b[1;5r\x1b[5;1H\r\nline {i}\x1b[r\x1b[6;9H").as_bytes());
+        }
+
+        let mut fresh = replayed(&mut screen, 6, 20);
+        assert_eq!(fresh.screen().contents(), screen.parser.screen().contents());
+        assert!(fresh.screen().contents().ends_with("line 11\ncomposer"));
+        let lines = scrollback_text(&mut fresh);
+        assert_eq!(lines.iter().filter(|line| line.starts_with("line ")).count(), 7);
+
+        // One that starts lower keeps what scrolls out of it to itself.
+        let mut screen = Screen::new(6, 20);
+        screen.process(b"title\x1b[2;5r\x1b[5;1Ha\r\nb\r\nc\r\nd\r\ne\r\nf");
+        assert!(scrollback_text(&mut screen.parser).is_empty());
+    }
+
     #[test]
     fn a_full_screen_program_comes_back_on_its_screen_with_its_modes() {
         let mut screen = Screen::new(4, 20);

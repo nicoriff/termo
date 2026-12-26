@@ -129,5 +129,6 @@ strip = true
 
 # vt100 with a wide character left in the last column by a resize cleared
 # (vendor/vt100/src/row.rs): drawing over it panicked.
+# And a scroll region at the top of the screen kept no scrollback (grid.rs).
 [patch.crates-io]
 vt100 = { path = "vendor/vt100" }

@@ -24,10 +24,11 @@ import {
 import { remoteAddress } from "../core/remote-client";
 import { eventMatchesKeybinding, isCopyChord, isPasteChord, isPlainCtrlC, isPlainCtrlV } from "../core/shortcuts";
 import { workspaceStore } from "../layout/workspace-store.svelte";
-import type { AgentLaunch } from "../layout/split-tree";
+import { collectSessions, type AgentLaunch } from "../layout/split-tree";
 import { toXtermTheme } from "../theme/theme-loader";
 import { themeStore } from "../theme/theme-store.svelte";
 import type { Theme } from "../theme/theme-types";
+import { showsCodexComposer, WheelPager } from "./codex-scroll";
 import { neutralizePaintedControls } from "./conpty-controls";
 import { OutputHighlighter } from "./output-highlighter";
 import { markdownLinkProvider } from "./markdown-link-provider";
@@ -113,6 +114,9 @@ export class TerminalInstance {
    * handler in the constructor. */
   private pendingInput: string[] = [];
   private container: HTMLElement | null = null;
+  /** Reached through the ConPTY Windows 10 ships (see matchConPty). */
+  private oldConPty = false;
+  private readonly wheelPager = new WheelPager();
   private lastPtySize: { cols: number; rows: number } | null = null;
   private ptyResizeTimer: ReturnType<typeof setTimeout> | null = null;
   /** When it last took its size back (see claimSize). */
@@ -381,6 +385,8 @@ export class TerminalInstance {
   ): Promise<void> {
     this.container = container;
     this.term.open(container);
+    // Ahead of xterm, which would scroll its own scrollback.
+    container.addEventListener("wheel", this.pageCodex, { capture: true, passive: false });
     // Taken up again — its tab chosen, the window back in front, clicked
     // into: the size a phone may have taken meanwhile comes back.
     this.term.textarea?.addEventListener("focus", () => this.claimSize({ now: true }));
@@ -436,7 +442,37 @@ export class TerminalInstance {
     const buildNumber = await windowsBuild();
     if (this.disposed) return;
     this.term.options.windowsPty = { backend: "conpty", ...(buildNumber ? { buildNumber } : {}) };
-    if (!buildNumber || buildNumber < OLD_CONPTY_BEFORE_BUILD) this.term.unicode.activeVersion = "6";
+    this.oldConPty = !buildNumber || buildNumber < OLD_CONPTY_BEFORE_BUILD;
+    if (this.oldConPty) this.term.unicode.activeVersion = "6";
+  }
+
+  /** The wheel over Codex, where ConPTY keeps from xterm that Codex wants it
+   * (see codex-scroll). Shift+wheel, and a view already scrolled back into
+   * what came before Codex, stay xterm's. */
+  private readonly pageCodex = (event: WheelEvent): void => {
+    if (!this.oldConPty || !this.sessionId || event.shiftKey || event.ctrlKey || event.deltaY === 0) return;
+    const buffer = this.term.buffer.active;
+    if (buffer.viewportY !== buffer.baseY || this.term.modes.mouseTrackingMode !== "none") return;
+    if (!this.runsCodex()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const key = this.wheelPager.key(event, event.timeStamp);
+    if (key) void writePty(this.sessionId, key);
+  };
+
+  /** Codex is what's on screen: the tab was opened as Codex — it stops being
+   * one when Codex exits —, or Codex reported from its shell and is still up. */
+  private runsCodex(): boolean {
+    const root = workspaceStore.root;
+    const session = root && collectSessions(root).find((candidate) => candidate.session.id === this.tabId)?.session;
+    if (session?.agent) return session.agent.tool === "codex";
+    if (tabAgentSessions.byTab[this.tabId]?.tool !== "codex") return false;
+    const buffer = this.term.buffer.active;
+    const lines: string[] = [];
+    for (let y = 0; y < this.term.rows; y++) {
+      lines.push(buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? "");
+    }
+    return showsCodexComposer(lines);
   }
 
   /** After the agent a console started with exits and its tab has to stay
@@ -709,6 +745,7 @@ export class TerminalInstance {
     this.disposed = true;
     if (this.startingTimer) clearTimeout(this.startingTimer);
     if (this.ptyResizeTimer) clearTimeout(this.ptyResizeTimer);
+    this.container?.removeEventListener("wheel", this.pageCodex, { capture: true });
     this.renderSub?.dispose();
     this.renderSub = null;
     this.oscSub?.dispose();
@@ -740,6 +777,7 @@ export class TerminalInstance {
     this.disposed = true;
     if (this.startingTimer) clearTimeout(this.startingTimer);
     if (this.ptyResizeTimer) clearTimeout(this.ptyResizeTimer);
+    this.container?.removeEventListener("wheel", this.pageCodex, { capture: true });
     this.renderSub?.dispose();
     this.renderSub = null;
     this.oscSub?.dispose();
