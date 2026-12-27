@@ -21,18 +21,7 @@
   const previous = $derived(store.groups[g - 1]);
   const next = $derived(store.groups[g + 1]);
   const zoomLabel = $derived(t(store.zoom === null ? "sidePanel.maximize" : "sidePanel.restore"));
-  const compact = $derived(store.width - (g === 0 || store.zoom !== null ? 46 : 23) < group.panels.length * 82);
   const title = (id: SidePanelId) => t(SIDE_PANEL_SECTIONS[id].title);
-
-  function label(id: SidePanelId) {
-    switch (id) {
-      case "explorer": return t("sidePanel.explorer");
-      case "tabGroups": return t("sidePanel.groups");
-      case "kanban": return "Kanban";
-      case "harness": return "Harness";
-      default: return title(id);
-    }
-  }
 
   async function organize(event: MouseEvent, id: SidePanelId) {
     event.preventDefault();
@@ -86,7 +75,7 @@
 </script>
 
 <div class="strip" data-side-strip>
-  <div class="tabs" class:compact role="tablist" aria-label={t("sidePanel.label")} onwheel={onWheel}>
+  <div class="tabs" role="tablist" aria-label={t("sidePanel.label")} onwheel={onWheel}>
     {#each group.panels as id, index (id)}
       <button
         role="tab"
@@ -105,7 +94,6 @@
         onkeydown={(event) => onKey(event, index)}
       >
         <SidePanelIcon {id} />
-        <span>{label(id)}</span>
       </button>
     {/each}
   </div>
@@ -164,26 +152,16 @@
   button:focus-visible { outline: 1px solid var(--pane-active-border, #3a6df0); outline-offset: -2px; }
   [role="tab"] {
     height: 100%;
-    flex: 0 1 auto;
-    padding: 0 7px;
+    flex: 0 1 36px;
     justify-content: center;
-    gap: 5px;
     opacity: 0.7;
     user-select: none;
-  }
-  [role="tab"] span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
   [role="tab"][aria-selected="true"] {
     opacity: 1;
     background: color-mix(in srgb, currentColor 7%, transparent);
     box-shadow: inset 0 -2px var(--pane-active-border, #3a6df0);
   }
-  .compact [role="tab"] { padding: 0 3px; flex: 0 1 32px; min-width: 24px; }
-  .compact [aria-selected="true"] { flex: 1 1 80px; min-width: 52px; }
-  .compact [aria-selected="false"] span { display: none; }
   .tool { flex: 0 0 23px; height: 24px; justify-content: center; font-size: 16px; opacity: 0.8; }
   i { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--pane-active-border, #3a6df0); pointer-events: none; }
   .options {

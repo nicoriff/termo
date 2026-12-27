@@ -1552,8 +1552,6 @@ export const es = {
     label: "Barra de paneles",
   },
   sidePanel: {
-    explorer: "Explorador",
-    groups: "Grupos",
     hide: "Ocultar panel lateral",
     maximize: "Maximizar grupo",
     restore: "Restaurar grupos",

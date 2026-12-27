@@ -1553,8 +1553,6 @@ export const en: Messages = {
     label: "Panels bar",
   },
   sidePanel: {
-    explorer: "Explorer",
-    groups: "Groups",
     hide: "Hide side panel",
     maximize: "Maximize group",
     restore: "Restore groups",
