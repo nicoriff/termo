@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { tick } from "svelte";
+  import type { SidePanelId } from "./side-panel-layout";
   import { t } from "$lib/i18n/i18n.svelte";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import { formatKeybindingLabel, type ShortcutAction } from "$lib/core/shortcuts";
@@ -13,6 +15,13 @@
   import { sidePanelStore } from "./side-panel-store.svelte";
   import { startSectionDrag } from "./side-panel-drag";
   import { SIDE_PANEL_SECTIONS } from "./side-panel-sections";
+
+  async function activate(id: SidePanelId, section?: "local" | "orchestration") {
+    if (section) agentsStore.setSection(section);
+    sidePanelStore.show(id);
+    await tick();
+    document.getElementById("side-tab-" + id)?.focus({ preventScroll: true });
+  }
 
   /** What's working right now, shown on each button so it's noticed with the
    * panel closed: the agents' runs, and the orchestrations running. */
@@ -36,10 +45,7 @@ ${t("sidePanel.dragHint")}`;
   const changed = $derived(gitStore.counts.total);
 </script>
 
-<!-- The window's vertical tab strip: one button per section of the side
-     panel. A click shows it (in the accordion of the topmost group), or hides
-     the panel when it's showing; dragging it to the panel opens it in a group
-     of its own (see SidePanelColumn). The agents panel has one per section. -->
+<!-- Activity buttons always reveal their tool. -->
 <nav class="activity-bar" aria-label={t("activityBar.label")}>
   <button
     class="activity-item"
@@ -48,7 +54,7 @@ ${t("sidePanel.dragHint")}`;
     title={withDragHint(explorerHint)}
     aria-label={explorerHint}
     aria-pressed={explorerStore.open}
-    onclick={() => explorerStore.toggle()}
+    onclick={() => activate("explorer")}
       onpointerdown={(e) => startSectionDrag(e, "explorer", t(SIDE_PANEL_SECTIONS.explorer.title))}
   >
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -70,7 +76,7 @@ ${t("sidePanel.dragHint")}`;
       title={withDragHint(gitHint)}
       aria-label={gitHint}
       aria-pressed={gitStore.open}
-      onclick={() => gitStore.toggle()}
+      onclick={() => activate("git")}
       onpointerdown={(e) => startSectionDrag(e, "git", t(SIDE_PANEL_SECTIONS.git.title))}
     >
       <!-- A branch leaving the trunk. -->
@@ -94,7 +100,7 @@ ${t("sidePanel.dragHint")}`;
     title={withDragHint(harnessHint)}
     aria-label={harnessHint}
     aria-pressed={harnessStore.open}
-    onclick={() => harnessStore.toggle()}
+    onclick={() => activate("harness")}
       onpointerdown={(e) => startSectionDrag(e, "harness", t(SIDE_PANEL_SECTIONS.harness.title))}
   >
     <!-- Guardrails: the agent moves ahead, between the rules it works under. -->
@@ -113,7 +119,7 @@ ${t("sidePanel.dragHint")}`;
     title={withDragHint(tabGroupsHint)}
     aria-label={tabGroupsHint}
     aria-pressed={tabGroupsStore.open}
-    onclick={() => tabGroupsStore.toggle()}
+    onclick={() => activate("tabGroups")}
       onpointerdown={(e) => startSectionDrag(e, "tabGroups", t(SIDE_PANEL_SECTIONS.tabGroups.title))}
   >
     <!-- A folder tab over a card: tabs kept together. -->
@@ -133,7 +139,7 @@ ${t("sidePanel.dragHint")}`;
       title={withDragHint(kanbanHint)}
       aria-label={kanbanHint}
       aria-pressed={kanbanStore.open}
-      onclick={() => kanbanStore.toggle()}
+      onclick={() => activate("kanban")}
       onpointerdown={(e) => startSectionDrag(e, "kanban", t(SIDE_PANEL_SECTIONS.kanban.title))}
     >
       <!-- A board split in columns, with its cards: fewer as they move along. -->
@@ -162,7 +168,7 @@ ${t("sidePanel.dragHint")}`;
       title={withDragHint(localHint)}
       aria-label={localHint}
       aria-pressed={agentsStore.open && agentsStore.section === "local"}
-      onclick={() => agentsStore.toggleSection("local")}
+      onclick={() => activate("agents", "local")}
       onpointerdown={(e) => startSectionDrag(e, "agents", t(SIDE_PANEL_SECTIONS.agents.title))}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -186,7 +192,7 @@ ${t("sidePanel.dragHint")}`;
       title={withDragHint(orchestrationHint)}
       aria-label={orchestrationHint}
       aria-pressed={agentsStore.open && agentsStore.section === "orchestration"}
-      onclick={() => agentsStore.toggleSection("orchestration")}
+      onclick={() => activate("agents", "orchestration")}
       onpointerdown={(e) => startSectionDrag(e, "agents", t(SIDE_PANEL_SECTIONS.agents.title))}
     >
       <!-- An org chart: the orchestrator over its team. -->

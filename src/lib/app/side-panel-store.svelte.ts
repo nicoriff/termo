@@ -1,15 +1,15 @@
+import { appConfigStore } from "$lib/core/app-config.svelte";
 import {
   EMPTY_LAYOUT,
   closePanel,
   expand,
   groupOf,
-  isExpanded,
+  visibleGroups,
   moveIntoGroup,
   openAsGroup,
-  openInAccordion,
+  openTab,
   resizeGroups,
   sanitizeLayout,
-  toggleExpanded,
   type DropSide,
   type SideLayout,
   type SidePanelId,
@@ -47,22 +47,26 @@ function loadLayout(): { layout: SideLayout; visible: boolean } {
  * bar or from its header. */
 export interface SidePanelDrag {
   id: SidePanelId;
+  preview?: SidePanelId;
   /** Where it would land if let go now. */
-  target: { kind: "group"; group: number; side: DropSide } | { kind: "accordion"; group: number; position: number } | { kind: "column" } | null;
+  target: { kind: "group"; group: number; side: DropSide } | { kind: "tabs"; group: number; position: number; marker?: number } | { kind: "column" } | null;
 }
 
-/**
- * The side panel docked at the window's left edge: groups stacked top to
- * bottom, each an accordion of sections (explorer, Git, Harness...). Each
- * section's store asks it whether it's showing (`isShown`), so what a panel
- * does only while open keeps working, and stops while it's folded.
- */
 class SidePanelStore {
   layout = $state<SideLayout>(EMPTY_LAYOUT);
   /** Hidden from the activity bar, the column keeps what it had. */
   visible = $state(false);
   private rawWidth = $state(loadWidth());
   drag = $state<SidePanelDrag | null>(null);
+
+  // Maximizing never changes the saved group heights.
+  maximized = $state<number | null>(null);
+  groups = $derived(visibleGroups(this.layout, id => {
+    if (id === "git") return appConfigStore.gitEnabled;
+    if (id === "agents" || id === "kanban") return appConfigStore.aiModeEnabled;
+    return true;
+  }));
+  zoom = $derived(this.groups.length > 1 && this.groups.some(g => g.index === this.maximized) ? this.maximized : null);
 
   constructor() {
     const saved = loadLayout();
@@ -72,7 +76,7 @@ class SidePanelStore {
 
   /** On screen: visible, with something in it. */
   get shown(): boolean {
-    return this.visible && this.layout.groups.length > 0;
+    return this.visible && this.groups.length > 0;
   }
 
   get minWidth(): number {
@@ -91,7 +95,7 @@ class SidePanelStore {
 
   /** Its content on screen: in the column, unfolded, with the column shown. */
   isShown(id: SidePanelId): boolean {
-    return this.shown && isExpanded(this.layout, id);
+    return this.shown && this.groups.some(g => g.expanded === id && (this.zoom === null || this.zoom === g.index));
   }
 
   /** In the column, unfolded or not. */
@@ -99,20 +103,21 @@ class SidePanelStore {
     return groupOf(this.layout, id) >= 0;
   }
 
-  /** The activity bar's button: shows the section (in the topmost group's
-   * accordion when it wasn't there), or hides the column when it's the one
-   * already showing. */
+  /** Keyboard shortcuts retain their toggle behavior. */
   toggle(id: SidePanelId): void {
     if (this.isShown(id)) this.hide();
     else this.show(id);
   }
 
   show(id: SidePanelId): void {
-    this.set(openInAccordion(this.layout, id), true);
+    const layout = openTab(this.layout, id);
+    if (layout.active !== this.zoom) this.maximized = null;
+    this.set(layout, true);
   }
 
   close(id: SidePanelId): void {
     if (!this.has(id)) return;
+    if (this.layout.groups[groupOf(this.layout, id)].panels.length === 1) this.maximized = null;
     this.set(closePanel(this.layout, id), this.visible);
   }
 
@@ -124,9 +129,18 @@ class SidePanelStore {
     this.set(expand(this.layout, group, id), true);
   }
 
-  /** A section's header clicked: it folds or unfolds. */
-  toggleExpanded(group: number, id: SidePanelId): void {
-    this.set(toggleExpanded(this.layout, group, id), true);
+  toggleMaximized(group: number): void {
+    this.maximized = this.zoom === group || this.groups.length < 2 ? null : group;
+  }
+
+  split(id: SidePanelId, group: number, side: DropSide): void {
+    this.maximized = null;
+    this.set(openAsGroup(this.layout, id, group, side), true);
+  }
+
+  move(id: SidePanelId, group: number, position: number): void {
+    if (groupOf(this.layout, id) !== group) this.maximized = null;
+    this.set(moveIntoGroup(this.layout, id, group, position), true);
   }
 
   /** Lets go of a drag where it points. */
@@ -136,12 +150,12 @@ class SidePanelStore {
     if (!drag?.target) return;
     const { id, target } = drag;
     if (target.kind === "column") this.show(id);
-    else if (target.kind === "group") this.set(openAsGroup(this.layout, id, target.group, target.side), true);
-    else this.set(moveIntoGroup(this.layout, id, target.group, target.position), true);
+    else if (target.kind === "group") this.split(id, target.group, target.side);
+    else this.move(id, target.group, target.position);
   }
 
-  resize(index: number, delta: number, min: number, persist = false): void {
-    this.layout = resizeGroups(this.layout, index, delta, min);
+  resize(index: number, next: number, delta: number, min: number, persist = false): void {
+    this.layout = resizeGroups(this.layout, index, delta, min, next);
     if (persist) this.save();
   }
 

@@ -1,50 +1,32 @@
 <script lang="ts">
+  import { SvelteSet } from "svelte/reactivity";
+  import SidePanelTabs from "./SidePanelTabs.svelte";
   import { slide } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import SidePanelSection from "./SidePanelSection.svelte";
-  import SidePanelIcon from "./SidePanelIcon.svelte";
   import { SectionHost } from "./side-panel-host.svelte";
   import { t } from "$lib/i18n/i18n.svelte";
-  import { appConfigStore } from "$lib/core/app-config.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import SidebarResizeHandle from "./SidebarResizeHandle.svelte";
   import { sidePanelStore } from "./side-panel-store.svelte";
   import { SIDE_PANEL_SECTIONS } from "./side-panel-sections";
-  import { startSectionDrag } from "./side-panel-drag";
   import type { SidePanelId } from "./side-panel-layout";
 
-  /** The accordion headers' height, and the least a group shrinks to. */
-  const ROW_PX = 28;
   const GROUP_MIN_PX = 120;
 
   let columnEl: HTMLElement | undefined = $state();
   let resizing = $state(false);
 
-  /** A section off in Preferences (Git, or Modo IA's) stays in the layout for
-   * when it's back on, without showing. */
-  function available(id: SidePanelId): boolean {
-    if (id === "git") return appConfigStore.gitEnabled;
-    if (id === "agents" || id === "kanban") return appConfigStore.aiModeEnabled;
-    return true;
-  }
-
-  const groups = $derived(
-    sidePanelStore.layout.groups
-      .map((group, index) => ({ ...group, index, panels: group.panels.filter(available) }))
-      .filter((group) => group.panels.length > 0),
-  );
-  const shown = $derived(sidePanelStore.shown && groups.length > 0);
+  const groups = $derived(sidePanelStore.groups);
+  const shown = $derived(sidePanelStore.shown);
   const drag = $derived(sidePanelStore.drag);
-
-  /** A section unfolding takes the room the one folding gives up: both
-   * animate their share of the group's height at once. */
-  function grow(_node: HTMLElement) {
-    return { duration: 200, easing: cubicOut, css: (k: number) => `flex-grow: ${k}; overflow: hidden;` };
-  }
-
-  function title(id: SidePanelId): string {
-    return t(SIDE_PANEL_SECTIONS[id].title);
-  }
+  const zoom = $derived(sidePanelStore.zoom);
+  const visited = new SvelteSet<SidePanelId>();
+  $effect(() => {
+    for (const group of groups) visited.add(group.expanded);
+    if (drag?.preview) visited.add(drag.preview);
+    for (const id of visited) if (!sidePanelStore.has(id)) visited.delete(id);
+  });
 
   function close(id: SidePanelId) {
     sidePanelStore.close(id);
@@ -59,26 +41,24 @@
     return host;
   }
 
-  /** Dragging the border between two groups: each keeps at least a few
-   * rows' worth, with its folded headers. */
   function startGroupResize(event: PointerEvent, index: number) {
     if (event.button !== 0 || !columnEl) return;
     event.preventDefault();
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
     const height = columnEl.getBoundingClientRect().height;
-    const rows = Math.max(groups[index].panels.length, groups[index + 1].panels.length);
-    const min = Math.max(GROUP_MIN_PX, rows * ROW_PX + 80) / height;
+    const min = GROUP_MIN_PX / height;
     let lastY = event.clientY;
     const from = groups[index].index;
+    const to = groups[index + 1].index;
     resizing = true;
     const move = (e: PointerEvent) => {
-      sidePanelStore.resize(from, (e.clientY - lastY) / height, min);
+      sidePanelStore.resize(from, to, (e.clientY - lastY) / height, min);
       lastY = e.clientY;
     };
     const end = () => {
       resizing = false;
-      sidePanelStore.resize(from, 0, min, true);
+      sidePanelStore.resize(from, to, 0, min, true);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);
@@ -92,14 +72,14 @@
   function evenGroups(index: number) {
     const a = groups[index];
     const b = groups[index + 1];
-    sidePanelStore.resize(a.index, (a.size + b.size) / 2 - a.size, 0, true);
+    sidePanelStore.resize(a.index, b.index, (a.size + b.size) / 2 - a.size, 0, true);
   }
 
   function onResizeKey(event: KeyboardEvent, index: number) {
     if (!columnEl) return;
     const step = (event.shiftKey ? 40 : 10) / columnEl.getBoundingClientRect().height;
-    if (event.key === "ArrowUp") sidePanelStore.resize(groups[index].index, -step, GROUP_MIN_PX / columnEl.clientHeight, true);
-    else if (event.key === "ArrowDown") sidePanelStore.resize(groups[index].index, step, GROUP_MIN_PX / columnEl.clientHeight, true);
+    if (event.key === "ArrowUp") sidePanelStore.resize(groups[index].index, groups[index + 1].index, -step, GROUP_MIN_PX / columnEl.clientHeight, true);
+    else if (event.key === "ArrowDown") sidePanelStore.resize(groups[index].index, groups[index + 1].index, step, GROUP_MIN_PX / columnEl.clientHeight, true);
     else return;
     event.preventDefault();
   }
@@ -115,9 +95,12 @@
     <SidebarResizeHandle />
     <!-- Its own fixed width, so nothing reflows while the column slides. -->
     <div class="side-inner" bind:this={columnEl}>
-      {#each groups as group, g (group.panels[0])}
+      {#each groups as group, g (group.index)}
         {@const target = drag?.target}
-        {#if g > 0}
+        {@const active = drag?.preview && group.panels.includes(drag.preview) ? drag.preview : group.expanded}
+        {@const host = hostOf(active)}
+        {@const landing = target && target.kind !== "column" && target.group === group.index ? target : null}
+        {#if g > 0 && zoom === null}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
           <div
             class="group-divider"
@@ -134,51 +117,30 @@
         {/if}
         <div
           class="group"
-          class:drop-into={target?.kind === "accordion" && target.group === group.index}
+          class:hidden={zoom !== null && zoom !== group.index}
           style="flex-grow:{group.size}"
           data-side-group={group.index}
         >
+          <SidePanelTabs {group} {g} {close} marker={landing?.kind === "tabs" ? landing.marker : undefined} />
+          <div class="section-row">
+            <span class="row-title" title={t(SIDE_PANEL_SECTIONS[active].title)}>{t(SIDE_PANEL_SECTIONS[active].title)}</span>
+            {#if host.note && host.note !== t(SIDE_PANEL_SECTIONS[active].title)}<span class="row-note" title={host.note}>{host.note}</span>{/if}
+            <span class="spacer"></span>
+            {#if host.actions}<div class="row-actions">{@render host.actions()}</div>{/if}
+            <button class="row-close" title={t(SIDE_PANEL_SECTIONS[active].close)} aria-label={t(SIDE_PANEL_SECTIONS[active].close)} onclick={() => close(active)}>
+              <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
+            </button>
+          </div>
           {#each group.panels as id (id)}
-            {@const expanded = id === group.expanded}
-            {@const host = hostOf(id)}
-            <!-- The section's one header: its name, what's in view, its own
-                 buttons (handed over by the section), and closing it. A
-                 click folds or unfolds it; dragging it moves it. -->
-            <div class="section-row" class:expanded data-side-section>
-              <button
-                class="row-toggle"
-                title={title(id)}
-                aria-expanded={expanded}
-                onpointerdown={(e) => startSectionDrag(e, id, title(id))}
-                onclick={() => sidePanelStore.toggleExpanded(group.index, id)}
-              >
-                <svg class="chevron" viewBox="0 0 6 10" aria-hidden="true"><path d="M1 1l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>
-                <span class="row-icon"><SidePanelIcon {id} /></span>
-                <span class="row-title">{title(id)}</span>
-                {#if expanded && host.note}
-                  <span class="row-note" title={host.note}>{host.note}</span>
-                {/if}
-              </button>
-              {#if expanded && host.actions}
-                <div class="row-actions">{@render host.actions()}</div>
+            <div class="section-body" class:hidden={active !== id} role="tabpanel" id="side-body-{id}" aria-labelledby="side-tab-{id}">
+              {#if visited.has(id)}
+                <SidePanelSection host={hostOf(id)} load={SIDE_PANEL_SECTIONS[id].load} />
               {/if}
-              <button
-                class="row-close"
-                title={t(SIDE_PANEL_SECTIONS[id].close)}
-                aria-label={t(SIDE_PANEL_SECTIONS[id].close)}
-                onclick={() => close(id)}
-              >
-                <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
-              </button>
             </div>
-            {#if expanded}
-              <div class="section-body" transition:grow>
-                <SidePanelSection {host} load={SIDE_PANEL_SECTIONS[id].load} />
-              </div>
-            {/if}
           {/each}
-          {#if target?.kind === "group" && target.group === group.index}
-            <div class="drop-line" class:above={target.side === "above"} class:below={target.side === "below"}></div>
+          {#if landing && (landing.kind === "group" || landing.marker === undefined)}
+            {@const zone = landing.kind === "group" ? landing.side : "join"}
+            <div class="preview {zone}"><span>{t(`sidePanel.${zone}`)}</span></div>
           {/if}
         </div>
       {/each}
@@ -223,9 +185,7 @@
     flex-direction: column;
   }
 
-  .group.drop-into {
-    box-shadow: inset 0 0 0 1px var(--pane-active-border, #3a6df0);
-  }
+  .group.hidden, .section-body.hidden { display: none; }
 
   .section-body {
     flex: 1;
@@ -250,74 +210,11 @@
     border-bottom: 1px solid var(--tabbar-border, #2a2a2a);
   }
 
-  .section-row:first-child {
-    border-top: none;
-  }
-
-  /* Two folded headers in a row share one border. */
-  .section-row + .section-row {
-    border-top: none;
-  }
-
-  .row-toggle {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0 8px 0 9px;
-    border: none;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    text-align: left;
-    opacity: 0.8;
-    cursor: pointer;
-  }
-
-  .section-row.expanded .row-toggle {
-    opacity: 1;
-  }
-
-  .section-row:hover {
-    background: color-mix(in srgb, var(--titlebar-fg, #d4d4d4) 11%, transparent);
-  }
-
-  .row-toggle:hover,
-  .row-toggle:focus-visible {
-    opacity: 1;
-    outline: none;
-  }
-
-  .row-toggle:focus-visible {
-    box-shadow: inset 0 0 0 1px var(--pane-active-border, #3a6df0);
-  }
-
-  /* Pointing right folded, down unfolded. */
-  .chevron {
-    flex-shrink: 0;
-    width: 6px;
-    height: 10px;
-    transition: transform 200ms cubic-bezier(0.33, 1, 0.68, 1);
-  }
-
-  .section-row.expanded .chevron {
-    transform: rotate(90deg);
-  }
-
-  .row-icon {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-  }
-
   .row-title {
-    flex-shrink: 0;
+    padding-left: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
     max-width: 70%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -326,6 +223,8 @@
 
   /* The repository or folder in view, beside the name. */
   .row-note {
+    font-size: 11px;
+    padding-left: 5px;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -344,6 +243,7 @@
     gap: 2px;
   }
 
+  .spacer { flex: 1; }
   .row-close {
     flex-shrink: 0;
     width: 22px;
@@ -400,26 +300,24 @@
     user-select: none;
   }
 
-  /* Where a dragged section opens a group of its own. */
-  .drop-line {
+  .preview {
     position: absolute;
-    left: 0;
-    right: 0;
-    height: 25%;
+    inset: 32px 0 0;
+    z-index: 6;
     pointer-events: none;
-    background: var(--pane-active-border, #3a6df0);
-    opacity: 0.18;
-    border: 0 solid var(--pane-active-border, #3a6df0);
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--pane-active-border, #3a6df0) 16%, transparent);
+    border: 1px solid var(--pane-active-border, #3a6df0);
   }
 
-  .drop-line.above {
-    top: 0;
-    border-top-width: 2px;
-  }
-
-  .drop-line.below {
-    bottom: 0;
-    border-bottom-width: 2px;
+  .preview.above { bottom: 50%; }
+  .preview.below { top: 50%; }
+  .preview span {
+    background: var(--tabbar-bg, #1e1e1e);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
   }
 
   /* Hidden or empty, while a section is dragged: where it opens. */

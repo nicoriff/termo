@@ -1,6 +1,6 @@
 import { getContext, setContext, type Snippet } from "svelte";
 
-/** What a section shows in its accordion header besides its name and icon:
+/** What a section shows in its toolbar besides its name and icon:
  * its own buttons, and a word of context (the repository in view, say). */
 export class SectionHost {
   actions = $state<Snippet | null>(null);
@@ -17,7 +17,7 @@ export function provideSectionHost(host: SectionHost): void {
 /**
  * Called by a section while it starts: hands its header's buttons (a
  * snippet of its own, so they keep its state and styles) and its note to the
- * accordion header above it, for as long as it's mounted.
+ * toolbar above it, for as long as it's mounted.
  */
 export function sectionHeader(header: { actions: Snippet; note?: () => string }): void {
   const host = getContext<SectionHost | undefined>(KEY);
