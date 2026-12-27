@@ -231,6 +231,7 @@ pub fn start_watcher(app: tauri::AppHandle) {
                 let Ok(snapshot) = serde_json::from_str::<StatusSnapshot>(&text) else {
                     continue;
                 };
+                crate::companion::plans::remember(&dir, &snapshot, modified);
                 if let Some(agent_session_id) = snapshot.agent_session_id.clone() {
                     // Only the status line wrote these before Codex reported
                     // its own usage, and that one is Claude's alone.

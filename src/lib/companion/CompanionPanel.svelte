@@ -12,6 +12,7 @@
   import type { SessionSummary, Turn } from "$lib/core/companion-client";
   import { aiEngine } from "$lib/agents/ai-engine.svelte";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+  import PlansTab from "./PlansTab.svelte";
   import Donut from "./Donut.svelte";
   import PeriodChart from "./PeriodChart.svelte";
   import {
@@ -42,9 +43,11 @@
   /** About four characters to a token (see src-tauri/src/companion/summary.rs). */
   const CHARS_PER_TOKEN = 4;
 
-  /** One session in detail, or a stretch of days of all of them. */
-  let view = $state<"session" | "period">("session");
+  let plans = $state<PlansTab>();
+  let plansBusy = $state(false);
+  let view = $state<"session" | "period" | "plans">("session");
 
+  const busy = $derived(view === "plans" ? plansBusy : view === "period" ? companionStore.overviewLoading : companionStore.loading);
   const report = $derived(companionStore.report);
   const session = $derived(report?.session ?? null);
   const cost = $derived(session ? sessionCost(session) : null);
@@ -144,7 +147,8 @@
   });
 
   function refresh() {
-    if (view === "period") void companionStore.loadOverview(companionStore.days);
+    if (view === "plans") void plans?.refresh(true);
+    else if (view === "period") void companionStore.loadOverview(companionStore.days);
     else void companionStore.load(target);
   }
 
@@ -260,7 +264,7 @@
   <header class="cp-header">
     <h1>{t("companion.title")}</h1>
     <div class="header-actions">
-      <button onclick={refresh} disabled={view === "period" ? companionStore.overviewLoading : companionStore.loading}>
+      <button onclick={refresh} disabled={busy}>
         {t("companion.refresh")}
       </button>
       <button class="icon" onclick={close} aria-label={t("companion.close")}>✕</button>
@@ -274,10 +278,15 @@
     <button role="tab" aria-selected={view === "period"} class:current={view === "period"} onclick={() => (view = "period")}>
       {t("companion.views.period")}
     </button>
+    <button role="tab" aria-selected={view === "plans"} class:current={view === "plans"} onclick={() => (view = "plans")}>
+      {t("companion.plans.title")}
+    </button>
   </div>
 
-  <div class="cp-body" aria-busy={view === "period" ? companionStore.overviewLoading : companionStore.loading}>
-    {#if view === "period"}
+  <div class="cp-body" aria-busy={busy}>
+    {#if view === "plans"}
+      <PlansTab bind:this={plans} bind:busy={plansBusy} />
+    {:else if view === "period"}
       <div class="range" role="group" aria-label={t("companion.views.period")}>
         {#each PERIODS as days (days)}
           <button

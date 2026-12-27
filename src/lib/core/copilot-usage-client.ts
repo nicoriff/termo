@@ -15,6 +15,6 @@ export type CopilotPlanUsage =
   | { kind: "failed" };
 
 /** Copilot's plan usage, from GitHub; the backend keeps it a few minutes. */
-export function getCopilotPlanUsage(): Promise<CopilotPlanUsage> {
-  return invoke("copilot_plan_usage");
+export function getCopilotPlanUsage(force = false): Promise<CopilotPlanUsage> {
+  return invoke("copilot_plan_usage", { force });
 }

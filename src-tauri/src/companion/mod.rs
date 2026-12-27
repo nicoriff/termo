@@ -9,6 +9,7 @@
 //! Plain data and pure functions: the words are localized in the frontend.
 
 pub mod advice;
+pub mod plans;
 pub mod pricing;
 pub mod quick;
 pub mod rules;

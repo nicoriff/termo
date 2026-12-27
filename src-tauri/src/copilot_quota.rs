@@ -121,14 +121,14 @@ fn fetch() -> CopilotPlanUsage {
 }
 
 #[tauri::command]
-pub async fn copilot_plan_usage() -> CopilotPlanUsage {
+pub async fn copilot_plan_usage(force: Option<bool>) -> CopilotPlanUsage {
     if !crate::ai_mode::enabled() {
         return CopilotPlanUsage::Failed;
     }
-    tauri::async_runtime::spawn_blocking(|| {
+    tauri::async_runtime::spawn_blocking(move || {
         if let Some((at, usage)) = CACHE.lock().unwrap().as_ref() {
             let fresh_for = if matches!(usage, CopilotPlanUsage::Ok { .. }) { FRESH_FOR } else { FAILURE_FRESH_FOR };
-            if at.elapsed() < fresh_for {
+            if !force.unwrap_or(false) && at.elapsed() < fresh_for {
                 return usage.clone();
             }
         }

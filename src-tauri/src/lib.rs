@@ -193,6 +193,7 @@ pub fn run() {
                 app.state::<AppState>().pty.background().into_iter().map(|session| session.id.to_string()).collect();
             startup::mark("daemon");
             pty::agent_hooks::start_watcher(app.handle().clone(), kept.clone());
+            companion::plans::configure(loaded.companion_enabled);
             pty::status_line::start_watcher(app.handle().clone());
             // With "Keep agents running when Termo closes", the agents run in
             // their own process (see agents/host/): it cleans up after itself,
@@ -497,6 +498,7 @@ pub fn run() {
             commands::agent_hook_commands::install_copilot_status_line,
             commands::agent_hook_commands::uninstall_copilot_status_line,
             copilot_quota::copilot_plan_usage,
+            companion::plans::companion_plan,
             commands::config_commands::get_config,
             commands::config_commands::save_config,
             commands::font_commands::list_google_monospace_fonts,

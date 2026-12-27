@@ -1,0 +1,289 @@
+//! Account data is separate from session costs. Only the fields used by the
+//! panel cross IPC. In particular, never forward a CLI's full auth response.
+use crate::pty::{agent_hooks::events_dir, bin_search::find_binary, status_line::StatusSnapshot};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    path::Path,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+
+static ENABLED: AtomicBool = AtomicBool::new(false);
+
+pub fn configure(enabled: bool) {
+    ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed) && crate::ai_mode::enabled()
+}
+
+pub fn remember(dir: &Path, snapshot: &StatusSnapshot, modified: std::time::SystemTime) {
+    if enabled() {
+        persist(dir, snapshot, modified);
+    }
+}
+
+fn persist(dir: &Path, snapshot: &StatusSnapshot, modified: std::time::SystemTime) {
+    if snapshot.plan_windows.is_empty() && snapshot.spend_limit_percentage.is_none() {
+        return;
+    }
+    let tool = snapshot.tool.as_deref().unwrap_or("claude");
+    if !matches!(tool, "claude" | "codex") {
+        return;
+    }
+    let dir = dir.with_extension("plans");
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let Ok(age) = modified.duration_since(std::time::UNIX_EPOCH) else {
+        return;
+    };
+    let at = age.as_millis() as u64;
+    let path = dir.join(format!("{tool}.plan.json"));
+    if saved(&dir, tool)["at"]
+        .as_u64()
+        .is_some_and(|old| old >= at)
+    {
+        return;
+    }
+    let data =
+        json!({"at":at, "windows":snapshot.plan_windows, "spend":snapshot.spend_limit_percentage});
+    let tmp = path.with_extension("tmp");
+    if fs::write(&tmp, data.to_string()).is_ok() {
+        let _ = fs::rename(tmp, path);
+    }
+}
+
+fn saved(dir: &Path, tool: &str) -> Value {
+    fs::read(dir.join(format!("{tool}.plan.json")))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+// Use a private stdio connection. Closing stdin lets the server and npm
+// wrappers exit. Bound both the wait and the size of responses.
+fn query(tool: &str, args: &[&str]) -> Option<Value> {
+    let mut command = Command::new(find_binary(tool)?);
+    command
+        .args(args)
+        .current_dir(dirs::home_dir()?)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command.spawn().ok()?;
+    let mut input = child.stdin.take()?;
+    let output = child.stdout.take()?.take(1024 * 1024);
+    let server = tool == "codex";
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let read = || -> Option<Value> {
+            if !server {
+                drop(input);
+                return serde_json::from_reader(output).ok();
+            }
+            let client = json!({"name": "termo", "version": env!("CARGO_PKG_VERSION")});
+            let init = json!({"id":1,"method":"initialize","params":{"clientInfo":client}});
+            writeln!(input, "{init}").ok()?;
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                if msg["id"] == 1 {
+                    if msg.get("error").is_some() {
+                        return None;
+                    }
+                    writeln!(input, "{}", json!({"method":"initialized","params":{}})).ok()?;
+                    writeln!(
+                        input,
+                        "{}",
+                        json!({"id":2,"method":"account/rateLimits/read","params":{}})
+                    )
+                    .ok()?;
+                } else if msg["id"] == 2 {
+                    return msg.get("result").cloned();
+                }
+            }
+            None
+        };
+        let _ = tx.send(read());
+    });
+    let result = rx.recv_timeout(Duration::from_secs(15)).ok().flatten();
+    if result.is_none() {
+        let _ = child.kill();
+    } else {
+        for _ in 0..20 {
+            if child.try_wait().ok().flatten().is_some() {
+                return result;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    result
+}
+
+fn codex(result: &Value) -> Option<Value> {
+    let limits = &result["rateLimits"];
+    let mut windows = Vec::new();
+    let mut add = |group: &Value, label: Option<&str>| {
+        for key in ["primary", "secondary"] {
+            let w = &group[key];
+            if let Some(percent) = w["usedPercent"].as_f64() {
+                windows.push(
+                    json!({"percentage":percent, "windowMinutes":w["windowDurationMins"].as_i64(),
+                    "resetsAt":w["resetsAt"].as_i64(), "label":label}),
+                );
+            }
+        }
+    };
+    add(limits, None);
+    if let Some(groups) = result["rateLimitsByLimitId"].as_object() {
+        for (id, group) in groups {
+            if id != limits["limitId"].as_str().unwrap_or("codex") || limits["primary"].is_null() {
+                add(group, Some(group["limitName"].as_str().unwrap_or(id)));
+            }
+        }
+    }
+    let balance = limits["credits"]["balance"].as_str();
+    if windows.is_empty() && balance.is_none() {
+        return None;
+    }
+    Some(
+        json!({"plan":limits["planType"].as_str(), "windows":windows, "balance":balance,
+        "resets":result["rateLimitResetCredits"]["availableCount"].as_u64()}),
+    )
+}
+
+fn local(tool: &str) -> Option<Value> {
+    use super::sources::{gemini, grok};
+    let files = if tool == "gemini" {
+        gemini::list(0)
+    } else {
+        grok::list(0)
+    };
+    let file = files.into_iter().max_by_key(|f| f.modified_at)?;
+    let session = if tool == "gemini" {
+        gemini::read(&file.path)
+    } else {
+        grok::read(&file.path)
+    }?;
+    Some(json!({"tokens":session.tokens.total(), "at":file.modified_at}))
+}
+
+// OpenCode stores assistant messages in SQLite. Ask its own CLI to read
+// aggregates only, grouped by provider for the last 30 days.
+fn opencode() -> Option<Value> {
+    let sql = concat!(
+        "SELECT json_extract(data,'$.providerID') AS provider, ",
+        "sum(coalesce(json_extract(data,'$.tokens.input'),0) + ",
+        "coalesce(json_extract(data,'$.tokens.output'),0)) AS tokens ",
+        "FROM message WHERE time_created >= (unixepoch()-2592000)*1000 ",
+        "AND json_extract(data,'$.role')='assistant' GROUP BY provider"
+    );
+    let rows = query("opencode", &["db", sql, "--format", "json"])?;
+    let providers: Vec<_> = rows
+        .as_array()?
+        .iter()
+        .filter_map(|row| {
+            Some(json!({
+                "provider":row["provider"].as_str()?, "tokens":row["tokens"].as_u64()?
+            }))
+        })
+        .collect();
+    (!providers.is_empty()).then(|| json!({"providers":providers}))
+}
+
+#[tauri::command]
+pub async fn companion_plan(app: tauri::AppHandle, tool: String) -> Option<Value> {
+    if !enabled() {
+        return None;
+    }
+    tauri::async_runtime::spawn_blocking(move || match tool.as_str() {
+        "snapshots" => {
+            let dir = events_dir(&app).ok()?.with_extension("plans");
+            Some(json!({"claude":saved(&dir,"claude"),"codex":saved(&dir,"codex")}))
+        }
+        "codex" => codex(&query("codex", &["app-server"])?),
+        "claude" => {
+            let auth = query("claude", &["auth","status","--json"])?;
+            Some(json!({"signedOut":auth["loggedIn"] == false, "plan":auth["subscriptionType"].as_str(), "tier":auth["planTier"].as_str()}))
+        }
+        "gemini" | "grok" => local(&tool),
+        "opencode" => opencode(),
+        _ => None,
+    }).await.ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pty::status_line::UsageWindow;
+
+    #[test]
+    fn account_limits_keep_distinct_groups_and_redact_account_details() {
+        let main = json!({"limitId":"codex", "primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1800000000},
+            "secondary":{"usedPercent":87,"windowDurationMins":10080},"planType":"pro","credits":{"balance":"10"}});
+        let data = codex(&json!({"accountId":"private", "rateLimits":main, "rateLimitsByLimitId":{
+            "codex":main, "other":{"primary":{"usedPercent":50}}}, "rateLimitResetCredits":{"availableCount":2}})).unwrap();
+        assert_eq!(data["windows"].as_array().unwrap().len(), 3);
+        assert_eq!(data["windows"][0]["percentage"], 0.0);
+        assert_eq!(data["windows"][1]["windowMinutes"], 10080);
+        assert_eq!(data["windows"][2]["label"], "other");
+        assert_eq!(data["balance"], "10");
+        assert_eq!(data["resets"], 2);
+        assert!(!data.to_string().contains("private"));
+        assert!(codex(&json!({})).is_none());
+    }
+
+    #[test]
+    fn snapshots_survive_closed_sessions_without_leaking_session_data() {
+        let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let cache = path.with_extension("plans");
+        let mut snapshot = StatusSnapshot {
+            cwd: Some("private".into()),
+            plan_windows: vec![UsageWindow {
+                percentage: 54.,
+                window_minutes: Some(300),
+                resets_at: None,
+            }],
+            ..Default::default()
+        };
+        let at = std::time::SystemTime::now();
+        persist(&path, &snapshot, at);
+        snapshot.plan_windows[0].percentage = 10.;
+        persist(&path, &snapshot, at - Duration::from_secs(10));
+        persist(
+            &path,
+            &StatusSnapshot::default(),
+            at + Duration::from_secs(10),
+        );
+        let data = saved(&cache, "claude");
+        assert_eq!(data["windows"][0]["percentage"], 54.);
+        assert!(!data.to_string().contains("private"));
+        fs::remove_file(cache.join("claude.plan.json")).unwrap();
+        fs::remove_dir(cache).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires signed-in local Claude Code and Codex installations"]
+    fn uses_installed_account_clients() {
+        let auth = query("claude", &["auth", "status", "--json"]).expect("Claude auth status");
+        assert!(auth["loggedIn"].is_boolean());
+        let result = query("codex", &["app-server"]).expect("Codex app-server");
+        assert!(codex(&result).is_some());
+    }
+}

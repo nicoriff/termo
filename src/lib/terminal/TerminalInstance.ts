@@ -2,6 +2,7 @@ import { Terminal, type IDisposable } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { UnicodeGraphemesAddon } from "@xterm/addon-unicode-graphemes";
+import { captureGemini } from "../companion/gemini-plan";
 import { aiStatusStore } from "../ai-mode/ai-status-store.svelte";
 import { agentStatusStore } from "../ai-mode/agent-status-store.svelte";
 import { tabAgentSessions } from "../ai-mode/tab-sessions.svelte";
@@ -332,7 +333,9 @@ export class TerminalInstance {
       for (let y = startY; y < startY + rowCount; y++) {
         lines.push(buf.getLine(y)?.translateToString(true) ?? "");
       }
-      aiStatusStore.set(this.tabId, classify(lines, this.classifyState, this.lastForegroundProcessPath));
+      const result = classify(lines, this.classifyState, this.lastForegroundProcessPath);
+      aiStatusStore.set(this.tabId, result);
+      if (result.tool === "gemini" && appConfigStore.companionEnabled) captureGemini(lines);
     });
   }
 
