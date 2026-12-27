@@ -77,24 +77,37 @@
 <div class="strip" data-side-strip>
   <div class="tabs" role="tablist" aria-label={t("sidePanel.label")} onwheel={onWheel}>
     {#each group.panels as id, index (id)}
-      <button
-        role="tab"
-        id="side-tab-{id}"
-        data-side-tab={id}
-        aria-label={title(id)}
-        aria-selected={id === group.expanded}
-        aria-controls="side-body-{id}"
-        tabindex={id === group.expanded ? 0 : -1}
-        title={title(id)}
-        onpointerdown={(event) => startSectionDrag(event, id, title(id))}
-        onclick={() => store.expand(group.index, id)}
-        ondblclick={() => store.toggleMaximized(group.index)}
-        onauxclick={(event) => { if (event.button === 1) close(id); }}
-        oncontextmenu={(event) => organize(event, id)}
-        onkeydown={(event) => onKey(event, index)}
-      >
-        <SidePanelIcon {id} />
-      </button>
+      <div class="tab-slot" role="presentation">
+        <button
+          role="tab"
+          id="side-tab-{id}"
+          data-side-tab={id}
+          aria-label={title(id)}
+          aria-selected={id === group.expanded}
+          aria-controls="side-body-{id}"
+          tabindex={id === group.expanded ? 0 : -1}
+          title={title(id)}
+          onpointerdown={(event) => startSectionDrag(event, id, title(id))}
+          onclick={() => store.expand(group.index, id)}
+          ondblclick={() => store.toggleMaximized(group.index)}
+          onauxclick={(event) => { if (event.button === 1) close(id); }}
+          oncontextmenu={(event) => organize(event, id)}
+          onkeydown={(event) => onKey(event, index)}
+        >
+          <SidePanelIcon {id} />
+        </button>
+        <button
+          class="tab-close"
+          tabindex="-1"
+          title={t(SIDE_PANEL_SECTIONS[id].close)}
+          aria-label={t(SIDE_PANEL_SECTIONS[id].close)}
+          onclick={() => close(id)}
+        >
+          <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
+            <path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1" />
+          </svg>
+        </button>
+      </div>
     {/each}
   </div>
   <button class="tool" title={t("sidePanel.organize")} aria-label={t("sidePanel.organize")} aria-haspopup="dialog" onclick={(event) => organize(event, group.expanded)}>⋯</button>
@@ -150,9 +163,16 @@
   }
   button:hover { background: var(--tab-hover-bg, #ffffff12); }
   button:focus-visible { outline: 1px solid var(--pane-active-border, #3a6df0); outline-offset: -2px; }
+  .tab-slot {
+    position: relative;
+    height: 100%;
+    flex: 0 1 40px;
+    min-width: 0;
+  }
   [role="tab"] {
     height: 100%;
-    flex: 0 1 36px;
+    width: 100%;
+    box-sizing: border-box;
     justify-content: center;
     opacity: 0.7;
     user-select: none;
@@ -161,6 +181,28 @@
     opacity: 1;
     background: color-mix(in srgb, currentColor 7%, transparent);
     box-shadow: inset 0 -2px var(--pane-active-border, #3a6df0);
+  }
+  .tab-close {
+    position: absolute;
+    top: 50%;
+    right: 1px;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+    justify-content: center;
+    border-radius: 3px;
+    visibility: hidden;
+    opacity: 0.7;
+  }
+  .tab-slot:hover [role="tab"] {
+    padding-right: 14px;
+  }
+  .tab-slot:hover .tab-close {
+    visibility: visible;
+  }
+  .tab-close:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    opacity: 1;
   }
   .tool { flex: 0 0 23px; height: 24px; justify-content: center; font-size: 16px; opacity: 0.8; }
   i { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--pane-active-border, #3a6df0); pointer-events: none; }

@@ -127,9 +127,6 @@
             {#if host.note && host.note !== t(SIDE_PANEL_SECTIONS[active].title)}<span class="row-note" title={host.note}>{host.note}</span>{/if}
             <span class="spacer"></span>
             {#if host.actions}<div class="row-actions">{@render host.actions()}</div>{/if}
-            <button class="row-close" title={t(SIDE_PANEL_SECTIONS[active].close)} aria-label={t(SIDE_PANEL_SECTIONS[active].close)} onclick={() => close(active)}>
-              <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
-            </button>
           </div>
           {#each group.panels as id (id)}
             <div class="section-body" class:hidden={active !== id} role="tabpanel" id="side-body-{id}" aria-labelledby="side-tab-{id}">
@@ -237,6 +234,7 @@
 
   /* The section's own buttons, as it styles them. */
   .row-actions {
+    margin-right: 4px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -244,37 +242,6 @@
   }
 
   .spacer { flex: 1; }
-  .row-close {
-    flex-shrink: 0;
-    width: 22px;
-    height: 22px;
-    margin-right: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: inherit;
-    opacity: 0;
-    cursor: pointer;
-  }
-
-  .row-close svg {
-    width: 9px;
-    height: 9px;
-  }
-
-  .section-row:hover .row-close,
-  .row-close:focus-visible {
-    opacity: 0.7;
-  }
-
-  .row-close:hover {
-    opacity: 1;
-    background: var(--tab-hover-bg, rgba(255, 255, 255, 0.08));
-  }
 
   .group-divider {
     flex-shrink: 0;
