@@ -87,9 +87,24 @@ fn query(tool: &str, args: &[&str]) -> Option<Value> {
     let mut input = child.stdin.take()?;
     let output = child.stdout.take()?.take(1024 * 1024);
     let server = tool == "codex";
+    let control = args == CLAUDE_USAGE;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let read = || -> Option<Value> {
+            if control {
+                let request = json!({"type":"control_request","request_id":"usage",
+                    "request":{"subtype":"get_usage","skip_behaviors":true}});
+                writeln!(input, "{request}").ok()?;
+                for line in BufReader::new(output).lines().map_while(Result::ok) {
+                    let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                        continue;
+                    };
+                    if msg["type"] == "control_response" && msg["response"]["request_id"] == "usage" {
+                        return msg["response"].get("response").cloned();
+                    }
+                }
+                return None;
+            }
             if !server {
                 drop(input);
                 return serde_json::from_reader(output).ok();
@@ -134,6 +149,72 @@ fn query(tool: &str, args: &[&str]) -> Option<Value> {
     }
     let _ = child.wait();
     result
+}
+
+// The Agent SDK's stdio protocol. `get_usage` is answered by the CLI itself:
+// no message is sent to a model, so asking spends nothing of the plan. The
+// CLI uses its own sign-in; Termo never reads its credentials. A version
+// without these flags or this request simply gives no reading.
+const CLAUDE_USAGE: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--safe-mode",
+];
+
+fn claude(usage: &Value) -> Option<Value> {
+    let limits = &usage["rate_limits"];
+    let window = |w: &Value, minutes: i64, label: Option<&str>| {
+        let percent = w["utilization_precise"].as_f64().or(w["utilization"].as_f64())?;
+        let resets = w["resets_at"]
+            .as_str()
+            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+            .map(|at| at.timestamp());
+        Some(json!({"percentage":percent, "windowMinutes":minutes, "resetsAt":resets, "label":label}))
+    };
+    const WEEK: i64 = 7 * 24 * 60;
+    let mut windows: Vec<Value> = [
+        ("five_hour", 300, None),
+        ("seven_day", WEEK, None),
+        ("seven_day_opus", WEEK, Some("Opus")),
+        ("seven_day_sonnet", WEEK, Some("Sonnet")),
+    ]
+    .into_iter()
+    .filter_map(|(key, minutes, label)| window(&limits[key], minutes, label))
+    .collect();
+    for scoped in limits["model_scoped"].as_array().into_iter().flatten() {
+        let Some(name) = scoped["display_name"].as_str() else {
+            continue;
+        };
+        if !windows.iter().any(|w| w["label"] == name) {
+            windows.extend(window(scoped, WEEK, Some(name)));
+        }
+    }
+    let extra = &limits["extra_usage"];
+    let spend = (extra["is_enabled"] == true).then(|| extra["utilization"].as_f64()).flatten();
+    if windows.is_empty() && spend.is_none() {
+        return None;
+    }
+    Some(json!({"windows":windows, "spend":spend}))
+}
+
+// The sign-in status says who is asking even where the quotas can't be read.
+fn claude_plan() -> Option<Value> {
+    let usage = std::thread::spawn(|| query("claude", CLAUDE_USAGE));
+    let auth = query("claude", &["auth", "status", "--json"]);
+    let usage = usage.join().ok().flatten();
+    let auth = auth?;
+    let mut data = json!({"signedOut":auth["loggedIn"] == false,
+        "plan":auth["subscriptionType"].as_str(), "tier":auth["planTier"].as_str()});
+    if let Some(quotas) = usage.as_ref().and_then(claude).filter(|_| data["signedOut"] == false) {
+        data["windows"] = quotas["windows"].clone();
+        data["spend"] = quotas["spend"].clone();
+    }
+    Some(data)
 }
 
 fn codex(result: &Value) -> Option<Value> {
@@ -218,10 +299,7 @@ pub async fn companion_plan(app: tauri::AppHandle, tool: String) -> Option<Value
             Some(json!({"claude":saved(&dir,"claude"),"codex":saved(&dir,"codex")}))
         }
         "codex" => codex(&query("codex", &["app-server"])?),
-        "claude" => {
-            let auth = query("claude", &["auth","status","--json"])?;
-            Some(json!({"signedOut":auth["loggedIn"] == false, "plan":auth["subscriptionType"].as_str(), "tier":auth["planTier"].as_str()}))
-        }
+        "claude" => claude_plan(),
         "gemini" | "grok" => local(&tool),
         "opencode" => opencode(),
         _ => None,
@@ -247,6 +325,37 @@ mod tests {
         assert_eq!(data["resets"], 2);
         assert!(!data.to_string().contains("private"));
         assert!(codex(&json!({})).is_none());
+    }
+
+    #[test]
+    fn claude_usage_keeps_only_the_quotas() {
+        let data = claude(&json!({"session":{"total_cost_usd":0}, "behaviors":"private", "rate_limits":{
+            "five_hour":{"utilization":1,"utilization_precise":0.1,"resets_at":"2026-12-27T08:30:00+00:00"},
+            "seven_day":{"utilization":6,"resets_at":null},
+            "seven_day_opus":null,
+            "model_scoped":[{"display_name":"Fable","utilization":20,"resets_at":null}],
+            "extra_usage":{"is_enabled":false,"utilization":40}}}))
+        .unwrap();
+        assert_eq!(data["windows"].as_array().unwrap().len(), 3);
+        assert_eq!(data["windows"][0]["percentage"], 0.1);
+        assert_eq!(data["windows"][0]["windowMinutes"], 300);
+        assert_eq!(data["windows"][0]["resetsAt"], 1798360200);
+        assert_eq!(data["windows"][1]["percentage"], 6.0);
+        assert!(data["windows"][1]["resetsAt"].is_null());
+        assert_eq!(data["windows"][2]["label"], "Fable");
+        assert!(data["spend"].is_null());
+        assert!(!data.to_string().contains("private"));
+        // An API key has no plan limits.
+        assert!(claude(&json!({"rate_limits_available":false,"rate_limits":null})).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires a signed-in local Claude Code installation"]
+    fn reads_the_claude_plan_without_a_session() {
+        let started = std::time::Instant::now();
+        let data = claude_plan().expect("Claude plan");
+        println!("{:?} {data}", started.elapsed());
+        assert!(!data["windows"].as_array().unwrap().is_empty());
     }
 
     #[test]

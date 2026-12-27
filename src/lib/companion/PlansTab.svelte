@@ -52,8 +52,8 @@
       } else {
         const data = await invoke<Partial<Reading> | null>("companion_plan", { tool });
         if (!data) throw Error();
-        if (tool === "claude") {
-          // auth status identifies the subscription but doesn't refresh its limits.
+        if (tool === "claude" && !data.windows) {
+          // No quotas in this answer: only the sign-in status is fresh.
           const prior = readings.claude;
           const keep = !data.signedOut && !prior?.signedOut && (!prior?.plan || prior.plan === data.plan);
           save(tool, { at: 0, ...(keep ? prior : { ignoreBefore: Date.now() }), ...data });

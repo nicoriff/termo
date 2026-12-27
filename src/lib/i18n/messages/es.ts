@@ -379,7 +379,7 @@ export const es = {
       count: "{used} de {total} · quedan {remaining}",
       pending: "Última lectura antes del reinicio. Pendiente de actualización.",
       reset: "Se restablece el {date}",
-      claude: "Claude Code informa las cuotas después de responder en una consola vinculada, si el plan lo permite.",
+      claude: "Cuota no disponible. Puede que tu plan no la incluya o que haya que actualizar Claude Code.",
       unavailable: "No se pudo obtener la cuota. Verificá la instalación y la cuenta de la CLI.",
       credits: "Créditos disponibles · {balance}",
       resets: "Reinicios disponibles · {count}",

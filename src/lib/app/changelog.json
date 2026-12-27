@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-27",
+    "es": [
+      "**Planes, en el AI Companion**: una vista nueva muestra cuánto usaste del plan de Claude Code, Codex y Copilot, y cuándo se restablece. Las cuotas de Claude Code se leen sin abrir una consola ni gastar tokens. De Gemini muestra las cuotas que informa `/model`, y de Grok y OpenCode, la actividad local."
+    ],
+    "en": [
+      "**Plans, in the AI Companion**: a new view shows how much of your Claude Code, Codex and Copilot plan you've used, and when it resets. Claude Code's quotas are read without opening a console or spending tokens. For Gemini it shows the quotas `/model` reports, and for Grok and OpenCode, local activity."
+    ]
+  },
+  {
     "version": "0.36.0",
     "date": "2026-12-26",
     "es": [

@@ -380,7 +380,7 @@ export const en: Messages = {
       count: "{used} of {total} · {remaining} left",
       pending: "Last reading before reset. Waiting for an update.",
       reset: "Resets on {date}",
-      claude: "Claude Code reports quotas after a response in a linked console on supported plans.",
+      claude: "Quota unavailable. Your plan may not include one, or Claude Code may need an update.",
       unavailable: "Quota unavailable. Check the CLI installation and sign-in.",
       credits: "Available credits · {balance}",
       resets: "Available resets · {count}",
