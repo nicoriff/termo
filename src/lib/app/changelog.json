@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-27",
+    "es": [
+      "**Panel lateral con pestañas**: las secciones (archivos, Git, agentes y las demás) ahora son pestañas en lugar de un acordeón. Se cambia de una a otra con un clic, con la rueda del mouse o con las flechas, y se cierran con la × o con el botón del medio.",
+      "**Grupos en el panel lateral**: al arrastrar una sección se ve dónde va a quedar. También se puede organizar sin arrastrar, desde el botón ⋯ o con clic derecho en la pestaña, y un doble clic maximiza su grupo.",
+      "**Los botones de la barra de paneles** ahora siempre muestran su sección. Para ocultar el panel está el botón Ocultar panel lateral, arriba a la derecha.",
+      "**Windows 10**: si Termo se cerraba de golpe mientras abría una consola, podía quedar un proceso de Windows usando un núcleo entero de la CPU. Ya no pasa."
+    ],
+    "en": [
+      "**Side panel with tabs**: the sections (files, Git, agents and the rest) are now tabs instead of an accordion. Switch between them with a click, the mouse wheel or the arrow keys, and close them with the × or a middle click.",
+      "**Groups in the side panel**: dragging a section previews where it will land. You can also organize them without dragging, from the ⋯ button or by right-clicking the tab, and a double click maximizes its group.",
+      "**The panels bar's buttons** now always show their section. To hide the panel, use the Hide side panel button at the top right.",
+      "**Windows 10**: if Termo was closed abruptly while opening a console, a Windows process could be left using a whole CPU core. That no longer happens."
+    ]
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-27",
     "es": [
