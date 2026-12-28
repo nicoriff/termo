@@ -75,7 +75,7 @@
 </script>
 
 <div class="strip" data-side-strip>
-  <div class="tabs" role="tablist" aria-label={t("sidePanel.label")} onwheel={onWheel}>
+  <div class="tabs" style:--tab-count={group.panels.length} role="tablist" aria-label={t("sidePanel.label")} onwheel={onWheel}>
     {#each group.panels as id, index (id)}
       <div class="tab-slot" role="presentation">
         <button
@@ -163,47 +163,69 @@
   }
   button:hover { background: var(--tab-hover-bg, #ffffff12); }
   button:focus-visible { outline: 1px solid var(--pane-active-border, #3a6df0); outline-offset: -2px; }
+  /* Reserve room for one action even at the narrowest panel width.
+     Only the right padding grows, keeping the icon under the pointer. */
   .tab-slot {
     position: relative;
     height: 100%;
-    flex: 0 1 40px;
+    box-sizing: content-box;
+    flex: 0 0 min(40px, calc((100% - 20px) / var(--tab-count)));
     min-width: 0;
+    transition: padding-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   [role="tab"] {
     height: 100%;
     width: 100%;
-    box-sizing: border-box;
     justify-content: center;
     opacity: 0.7;
     user-select: none;
   }
-  [role="tab"][aria-selected="true"] {
-    opacity: 1;
+  [role="tab"]:hover { background: transparent; }
+  .tab-slot:hover { background: var(--tab-hover-bg, #ffffff12); }
+  .tab-slot:has([aria-selected="true"]) {
     background: color-mix(in srgb, currentColor 7%, transparent);
     box-shadow: inset 0 -2px var(--pane-active-border, #3a6df0);
   }
+  [role="tab"][aria-selected="true"] { opacity: 1; }
+
+  /* Same hover delay and easing as the actions in TileChrome. */
+  .tab-slot:hover {
+    padding-right: 20px;
+    transition-delay: 250ms;
+  }
   .tab-close {
     position: absolute;
-    top: 50%;
-    right: 1px;
-    transform: translateY(-50%);
-    width: 14px;
-    height: 14px;
+    top: 8px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
     justify-content: center;
     border-radius: 3px;
     visibility: hidden;
-    opacity: 0.7;
-  }
-  .tab-slot:hover [role="tab"] {
-    padding-right: 14px;
+    opacity: 0;
+    transform: translateX(-4px) scale(0.85);
+    transition:
+      visibility 0s,
+      opacity 120ms ease,
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background 100ms ease;
   }
   .tab-slot:hover .tab-close {
     visibility: visible;
+    opacity: 0.75;
+    transform: none;
+    transition-delay: 290ms;
   }
-  .tab-close:hover {
-    background: color-mix(in srgb, currentColor 12%, transparent);
+  .tab-slot:hover .tab-close:hover {
+    background: rgba(255, 255, 255, 0.12);
     opacity: 1;
+    transition-delay: 0ms;
   }
+  :global(body.termo-dragging-section) .tab-slot {
+    padding-right: 0;
+    transition: none;
+  }
+  :global(body.termo-dragging-section) .tab-close { display: none; }
   .tool { flex: 0 0 23px; height: 24px; justify-content: center; font-size: 16px; opacity: 0.8; }
   i { position: absolute; top: 3px; bottom: 3px; width: 2px; background: var(--pane-active-border, #3a6df0); pointer-events: none; }
   .options {
