@@ -171,7 +171,7 @@
     box-sizing: content-box;
     flex: 0 0 min(40px, calc((100% - 20px) / var(--tab-count)));
     min-width: 0;
-    transition: padding-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: padding-right 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   [role="tab"] {
     height: 100%;
@@ -188,10 +188,10 @@
   }
   [role="tab"][aria-selected="true"] { opacity: 1; }
 
-  /* Same hover delay and easing as the actions in TileChrome. */
+  /* Keep the TileChrome easing with a shorter delay for the side tabs. */
   .tab-slot:hover {
     padding-right: 20px;
-    transition-delay: 250ms;
+    transition-delay: 200ms;
   }
   .tab-close {
     position: absolute;
@@ -206,15 +206,15 @@
     transform: translateX(-4px) scale(0.85);
     transition:
       visibility 0s,
-      opacity 120ms ease,
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 100ms ease,
+      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
       background 100ms ease;
   }
   .tab-slot:hover .tab-close {
     visibility: visible;
     opacity: 0.75;
     transform: none;
-    transition-delay: 290ms;
+    transition-delay: 230ms;
   }
   .tab-slot:hover .tab-close:hover {
     background: rgba(255, 255, 255, 0.12);
