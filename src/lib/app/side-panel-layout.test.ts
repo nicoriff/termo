@@ -6,10 +6,10 @@ import {
   expand,
   moveIntoGroup,
   openAsGroup,
-  openInAccordion,
+  openTab,
   resizeGroups,
-  toggleExpanded,
   sanitizeLayout,
+  visibleGroups,
   type SideLayout,
 } from "./side-panel-layout";
 
@@ -21,23 +21,23 @@ const two: SideLayout = {
   active: 0,
 };
 
-describe("openInAccordion", () => {
+describe("openTab", () => {
   it("makes the first section the column's only group", () => {
-    expect(openInAccordion(EMPTY_LAYOUT, "git")).toEqual({
+    expect(openTab(EMPTY_LAYOUT, "git")).toEqual({
       groups: [{ panels: ["git"], expanded: "git", size: 1 }],
       active: 0,
     });
   });
 
   it("adds a new section to the topmost group, unfolded, whichever was in use", () => {
-    const layout = openInAccordion({ ...two, active: 1 }, "kanban");
+    const layout = openTab({ ...two, active: 1 }, "kanban");
     expect(layout.groups[0]).toEqual({ panels: ["explorer", "git", "kanban"], expanded: "kanban", size: 0.6 });
     expect(layout.groups[1].panels).toEqual(["harness"]);
     expect(layout.active).toBe(0);
   });
 
   it("unfolds one already there, and its group becomes the active one", () => {
-    const layout = openInAccordion({ ...two, active: 1 }, "explorer");
+    const layout = openTab({ ...two, active: 1 }, "explorer");
     expect(layout.groups[0].expanded).toBe("explorer");
     expect(layout.active).toBe(0);
   });
@@ -55,7 +55,7 @@ describe("closePanel", () => {
   });
 
   it("closing the last section leaves the column empty", () => {
-    expect(closePanel(openInAccordion(EMPTY_LAYOUT, "git"), "git").groups).toEqual([]);
+    expect(closePanel(openTab(EMPTY_LAYOUT, "git"), "git").groups).toEqual([]);
   });
 });
 
@@ -90,7 +90,7 @@ describe("moveIntoGroup", () => {
     expect(moveIntoGroup(two, "explorer", 0, 2).groups[0].panels).toEqual(["git", "explorer"]);
   });
 
-  it("moves to another group's accordion, unfolded there", () => {
+  it("moves to another group and selects it there", () => {
     const layout = moveIntoGroup(two, "harness", 0, 1);
     expect(layout.groups).toEqual([{ panels: ["explorer", "harness", "git"], expanded: "harness", size: 1 }]);
   });
@@ -109,9 +109,10 @@ describe("expand and resize", () => {
 });
 
 describe("dropSideAt", () => {
-  it("opens a group at the edges, joins the accordion in between", () => {
+  it("opens a group at the edges, joins the tab group in between", () => {
     expect(dropSideAt(0.1)).toBe("above");
     expect(dropSideAt(0.9)).toBe("below");
+    expect(dropSideAt(0.18)).toBeNull();
     expect(dropSideAt(0.5)).toBeNull();
   });
 });
@@ -141,19 +142,25 @@ describe("sanitizeLayout", () => {
   });
 });
 
-describe("toggleExpanded", () => {
-  it("folds the unfolded section, and unfolds it again", () => {
-    const folded = toggleExpanded(two, 0, "git");
-    expect(folded.groups[0].expanded).toBeNull();
-    expect(toggleExpanded(folded, 0, "git").groups[0].expanded).toBe("git");
+describe("tab selection", () => {
+  it("keeps the selected tab open on repeated clicks", () => {
+    expect(expand(two, 0, "git")).toBe(two);
   });
 
-  it("unfolds another section of the group", () => {
-    expect(toggleExpanded(two, 0, "explorer").groups[0].expanded).toBe("explorer");
+  it("restores a folded legacy group with its first tab selected", () => {
+    expect(sanitizeLayout({ groups: [{ panels: ["git", "agents"], expanded: null }] }).groups[0].expanded).toBe("git");
   });
 
-  it("keeps a group all folded through storage", () => {
-    const folded = toggleExpanded(two, 0, "git");
-    expect(sanitizeLayout(JSON.parse(JSON.stringify(folded))).groups[0].expanded).toBeNull();
+  it("falls back to an available tab without losing the saved selection", () => {
+    const groups = visibleGroups(two, id => id === "explorer");
+    expect(groups).toEqual([{ panels: ["explorer"], expanded: "explorer", size: 0.6, index: 0 }]);
+    expect(two.groups[0].expanded).toBe("git");
+  });
+
+  it("resizes across hidden groups", () => {
+    const layout = openAsGroup(two, "kanban", 0, "below");
+    const resized = resizeGroups(layout, 0, 0.1, 0.1, 2);
+    expect(resized.groups[1].size).toBe(layout.groups[1].size);
+    expect(resized.groups[2].size).toBeCloseTo(0.3);
   });
 });

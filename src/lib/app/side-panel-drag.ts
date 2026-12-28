@@ -4,31 +4,33 @@ import { sidePanelStore, type SidePanelDrag } from "./side-panel-store.svelte";
 /** How far the pointer moves before a press becomes a drag. */
 const THRESHOLD_PX = 4;
 
-/** Where a section dropped at this point would go: the column marks its
- * groups (`data-side-group`), their sections (`data-side-section`), and the
- * strip it opens in when hidden (`data-side-column-drop`). */
-function targetAt(x: number, y: number): SidePanelDrag["target"] {
+function targetAt(x: number, y: number, id: SidePanelId): SidePanelDrag["target"] {
   const hit = document.elementFromPoint(x, y);
   if (!hit) return null;
   if (hit.closest("[data-side-column-drop]")) return { kind: "column" };
   const groupEl = hit.closest<HTMLElement>("[data-side-group]");
   if (!groupEl) return null;
   const group = Number(groupEl.dataset.sideGroup);
-  const box = groupEl.getBoundingClientRect();
-  const side = dropSideAt((y - box.top) / box.height);
-  if (side) return { kind: "group", group, side };
-  // Between the sections of its accordion: before the one under the
-  // pointer, or after it past its middle.
-  const sections = [...groupEl.querySelectorAll<HTMLElement>("[data-side-section]")];
-  let position = sections.length;
-  for (const [index, section] of sections.entries()) {
-    const rect = section.getBoundingClientRect();
-    if (y < rect.bottom) {
-      position = y < rect.top + rect.height / 2 ? index : index + 1;
-      break;
-    }
+  const panels = sidePanelStore.layout.groups[group].panels;
+  const strip = groupEl.querySelector<HTMLElement>("[data-side-strip]")!;
+  const tabs = [...strip.querySelectorAll<HTMLElement>("[data-side-tab]")];
+  if (strip.contains(hit)) {
+    const before = tabs.find(tab => {
+      const box = tab.getBoundingClientRect();
+      return x < box.left + box.width / 2;
+    });
+    const box = strip.getBoundingClientRect();
+    const marker = (before?.getBoundingClientRect().left ?? tabs[tabs.length - 1].getBoundingClientRect().right) - box.left;
+    const position = before ? panels.indexOf(before.dataset.sideTab as SidePanelId) : panels.length;
+    return { kind: "tabs", group, position, marker };
   }
-  return { kind: "accordion", group, position };
+  const top = strip.getBoundingClientRect().bottom;
+  const height = groupEl.getBoundingClientRect().bottom - top;
+  const side = dropSideAt((y - top) / height, Math.min(0.12, 36 / height));
+  if (side && (tabs.length > 1 || !panels.includes(id))) return { kind: "group", group, side };
+  // Dropping on the current content selects the tab without reordering it.
+  const position = panels.includes(id) ? panels.indexOf(id) : panels.length;
+  return { kind: "tabs", group, position };
 }
 
 /**
@@ -46,6 +48,8 @@ export function startSectionDrag(event: PointerEvent, id: SidePanelId, label: st
   const pointerId = event.pointerId;
   let ghost: HTMLElement | null = null;
 
+  let hover: SidePanelId | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const move = (e: PointerEvent) => {
     if (!ghost) {
       if (Math.hypot(e.clientX - startX, e.clientY - startY) <= THRESHOLD_PX) return;
@@ -62,10 +66,24 @@ export function startSectionDrag(event: PointerEvent, id: SidePanelId, label: st
       sidePanelStore.drag = { id, target: null };
     }
     ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 10}px)`;
-    sidePanelStore.drag = { id, target: targetAt(e.clientX, e.clientY) };
+    const target = targetAt(e.clientX, e.clientY, id);
+    const tab = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-side-tab]");
+    const next = tab?.dataset.sideTab as SidePanelId | undefined;
+    if (hover !== next) {
+      hover = next;
+      clearTimeout(timer);
+      if (next && next !== id) {
+        timer = setTimeout(() => {
+          if (sidePanelStore.drag) sidePanelStore.drag.preview = next;
+        }, 450);
+      }
+    }
+    const preview = hover === sidePanelStore.drag?.preview ? hover : undefined;
+    sidePanelStore.drag = { id, target, preview };
   };
 
   const end = (e: PointerEvent) => {
+    clearTimeout(timer);
     window.removeEventListener("pointermove", move, true);
     window.removeEventListener("pointerup", end, true);
     window.removeEventListener("pointercancel", end, true);
