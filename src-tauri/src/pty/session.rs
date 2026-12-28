@@ -10,6 +10,11 @@ use super::{ConsoleEvent, EventSink, SpawnSpec};
 
 pub struct PtySession {
     pub id: Uuid,
+    // Until the console answers ConPTY's startup query (see console_host.rs).
+    // Ahead of `master`, so that closing a console that never got there ends
+    // its host first instead of waiting on it.
+    #[cfg(windows)]
+    starting_host: Mutex<Option<super::console_host::StartingHost>>,
     master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Box<dyn Write + Send>>,
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
@@ -35,12 +40,17 @@ impl PtySession {
     pub fn spawn(id: Uuid, spec: &SpawnSpec, sink: EventSink) -> anyhow::Result<Self> {
         let (cols, rows) = (spec.cols, spec.rows);
         let pty_system = native_pty_system();
-        let pair = pty_system.openpty(PtySize {
+        let size = PtySize {
             rows,
             cols,
             pixel_width: 0,
             pixel_height: 0,
-        })?;
+        };
+        #[cfg(windows)]
+        let (pair, starting_host) = super::console_host::StartingHost::watch(|| pty_system.openpty(size));
+        #[cfg(not(windows))]
+        let pair = pty_system.openpty(size);
+        let pair = pair?;
 
         let mut cmd = CommandBuilder::new(&spec.path);
         cmd.args(&spec.args);
@@ -264,6 +274,8 @@ impl PtySession {
 
         Ok(Self {
             id,
+            #[cfg(windows)]
+            starting_host: Mutex::new(starting_host),
             master: master_arc,
             writer: Mutex::new(writer),
             child,
@@ -298,6 +310,10 @@ impl PtySession {
         // the host is up, so the size is sent again right after that answer.
         if cfg!(windows) && contains_cursor_report(data) && !self.size_resent.swap(true, Ordering::Relaxed) {
             let (cols, rows) = *self.size.lock().unwrap();
+            #[cfg(windows)]
+            if let Some(host) = self.starting_host.lock().unwrap().take() {
+                host.release();
+            }
             self.apply_size(cols, rows)?;
         }
         Ok(())

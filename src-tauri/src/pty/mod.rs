@@ -9,6 +9,8 @@ mod codex_daemon;
 mod codex_usage;
 mod grok_usage;
 pub mod console_shims;
+#[cfg(windows)]
+mod console_host;
 mod consoles;
 mod sharing;
 pub mod copilot_status;
