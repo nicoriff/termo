@@ -193,6 +193,7 @@
     overflow-wrap: anywhere;
   }
   button:hover { background: var(--titlebar-hover-bg, #8882); }
+  .tree strong { font-weight: 500; }
   .state { margin-left: auto; color: var(--tone); font-size: 11px; }
   .summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 </style>

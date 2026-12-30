@@ -22,6 +22,15 @@ const two: SideLayout = {
 };
 
 describe("openTab", () => {
+  it("keeps Teams and Agents independent across splits, restore and close", () => {
+    const both = openTab(openTab(EMPTY_LAYOUT, "agents"), "teams");
+    expect(both.groups[0].panels).toEqual(["agents", "teams"]);
+    const split = openAsGroup(both, "teams", 0, "below");
+    expect(sanitizeLayout(split)).toEqual(split);
+    expect(visibleGroups(split, () => true).map((group) => group.expanded)).toEqual(["agents", "teams"]);
+    expect(closePanel(split, "teams")).toEqual(openTab(EMPTY_LAYOUT, "agents"));
+  });
+
   it("makes the first section the column's only group", () => {
     expect(openTab(EMPTY_LAYOUT, "git")).toEqual({
       groups: [{ panels: ["git"], expanded: "git", size: 1 }],

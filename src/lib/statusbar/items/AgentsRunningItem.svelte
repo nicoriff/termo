@@ -15,7 +15,7 @@
 </script>
 
 {#if running > 0 || waiting > 0}
-  <button class="status-item" title={t("statusBar.items.agentsRunningHint")} onclick={() => agentsStore.toggleSection(section)}>
+  <button class="status-item" title={t("statusBar.items.agentsRunningHint")} onclick={() => agentsStore.teamQuestions || (!waiting && agentsStore.teamRunning) ? agentsStore.toggleTeams() : agentsStore.toggleSection(section)}>
     <span class="status-dot" style="background:{waiting > 0 ? '#e3b341' : '#3a6df0'}" aria-hidden="true"></span>
     {waiting > 0 ? t("statusBar.agentsWaiting", { n: String(waiting) }) : t("statusBar.agentsRunning", { n: String(running) })}
   </button>

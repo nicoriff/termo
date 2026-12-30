@@ -1,5 +1,5 @@
 /** The sections the side panel can hold, each the panel of one store. */
-export const SIDE_PANEL_IDS = ["explorer", "git", "harness", "tabGroups", "kanban", "agents"] as const;
+export const SIDE_PANEL_IDS = ["explorer", "git", "harness", "tabGroups", "kanban", "agents", "teams"] as const;
 export type SidePanelId = (typeof SIDE_PANEL_IDS)[number];
 
 /** Keep the persisted name expanded for the selected tab. */

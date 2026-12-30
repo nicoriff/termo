@@ -132,7 +132,7 @@
       } else {
         await agentsStore.saveProject(project);
       }
-      agentsStore.setOpen(true);
+      agentsStore.showForProject(project.id);
       if (!editing) workspaceStore.openProject(project.id, project.name);
       close();
     } catch (reason) {

@@ -11,7 +11,7 @@
 {#if id === "git"}
   <ForgeIcon kind={gitStore.snapshot ? (gitStore.forge?.kind ?? "generic") : null} />
 {:else}
-  <svg class="section-icon" viewBox={id === "harness" || id === "agents" ? "0 0 24 24" : "0 0 16 16"} aria-hidden="true">
+  <svg class="section-icon" viewBox={id === "harness" || id === "agents" || id === "teams" ? "0 0 24 24" : "0 0 16 16"} aria-hidden="true">
     {#if id === "explorer"}
       <path d="M1.5 4.5v8h13v-7h-6l-1.5-1.5h-5.5z" fill="none" stroke="currentColor" stroke-width="1.1" />
     {:else if id === "harness"}
@@ -24,6 +24,11 @@
       <rect x="1.5" y="2" width="3.4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
       <rect x="6.3" y="2" width="3.4" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
       <rect x="11.1" y="2" width="3.4" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
+    {:else if id === "teams"}
+      <g stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M15.5 5a3.5 3.5 0 0 1 0 6.6M17.5 14a5 5 0 0 1 4 4.9V20" />
+      </g>
     {:else if id === "agents"}
       <rect x="4" y="7.5" width="16" height="12" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.6" />
       <path d="M12 7.5V4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />

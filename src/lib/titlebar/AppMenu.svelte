@@ -166,7 +166,7 @@
 
   function showAgents() {
     onclose();
-    agentsStore.setOpen(true);
+    agentsStore.showForProject("");
   }
 
   function showKanban() {
@@ -374,6 +374,16 @@
     </svg>
     <span class="app-menu-text">{t("agents.title")}</span>
     <span class="app-menu-hint">{hint("toggleAgents")}</span>
+  </button>
+
+  <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={() => { onclose(); agentsStore.showTeams(); }}>
+    <svg class="app-menu-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <g stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M15.5 5a3.5 3.5 0 0 1 0 6.6M17.5 14a5 5 0 0 1 4 4.9V20" />
+      </g>
+    </svg>
+    <span class="app-menu-text">{t("agents.teams.title")}</span>
   </button>
 
   <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showKanban}>
