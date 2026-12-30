@@ -206,6 +206,8 @@ pub fn build(draft: ProjectDraft, work_dir: &str, new_id: impl Fn() -> String) -
         goal: draft.goal.trim().to_string(),
         work_dir: work_dir.trim().to_string(),
         isolated: true,
+        console_missions: false,
+        swarm: false,
         entry_agent_id: entry,
         limits: ProjectLimits { max_runs_per_day: DEFAULT_DAILY_RUNS },
         orchestration_id: String::new(),
@@ -645,6 +647,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         };

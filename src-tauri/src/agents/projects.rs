@@ -42,6 +42,8 @@ pub struct Project {
     pub work_dir: String,
     /// A team: its agents only talk among themselves and share its own board.
     pub isolated: bool,
+    pub console_missions: bool,
+    pub swarm: bool,
     /// The agent "Run project" starts.
     pub entry_agent_id: String,
     pub limits: ProjectLimits,
@@ -91,6 +93,10 @@ pub fn get_in(root: &Path, id: &str) -> Option<Project> {
 }
 
 pub fn save_in(root: &Path, mut project: Project) -> anyhow::Result<Vec<Project>> {
+    if !project.isolated {
+        project.console_missions = false;
+        project.swarm = false;
+    }
     let dir = project_dir(root, &project.id)?;
     fs::create_dir_all(&dir)?;
     let now = now_seconds();
@@ -362,6 +368,7 @@ mod tests {
             cost_usd: Some(cost),
             link: None,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         }

@@ -43,6 +43,7 @@ const MAX_BOARD_KEYS: usize = 200;
 /// A run that works with others, known to the MCP server by its token.
 #[derive(Clone, Debug)]
 pub struct Session {
+    pub console_team: Option<String>,
     /// The spec the run started with (the wizard's test runs one not saved yet).
     pub caller: AgentSpec,
     pub run_id: String,
@@ -58,6 +59,7 @@ impl Session {
     /// The link a run this one sets off carries.
     pub fn child_link(&self) -> RunLink {
         RunLink {
+            console_team: self.console_team.clone(),
             conversation_id: self.conversation_id.clone(),
             parent_run_id: self.run_id.clone(),
             parent_agent_id: self.caller.id.clone(),
@@ -73,11 +75,12 @@ fn sessions() -> &'static Mutex<HashMap<String, Session>> {
 }
 
 /// Registers a run that's starting; returns the token it gets.
-pub fn open_session(spec: &AgentSpec, run_id: &str, link: Option<&RunLink>, rehearsal: bool) -> String {
+pub fn open_session(spec: &AgentSpec, run_id: &str, link: Option<&RunLink>, rehearsal: bool, console_team: Option<String>) -> String {
     let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
     let mut path = link.map(|link| link.path.clone()).unwrap_or_default();
     path.push(spec.id.clone());
     let session = Session {
+        console_team,
         caller: spec.clone(),
         run_id: run_id.to_string(),
         conversation_id: link.map_or_else(|| run_id.to_string(), |link| link.conversation_id.clone()),
@@ -155,6 +158,8 @@ pub fn path_of(run: &RunRecord) -> Vec<String> {
 
 fn link_from(run: &RunRecord) -> RunLink {
     RunLink {
+        console_team: run.mission.as_ref().filter(|m| m.from_console).map(|m| m.team_id.clone())
+            .or_else(|| run.link.as_ref()?.console_team.clone()),
         conversation_id: run.conversation_id().to_string(),
         parent_run_id: run.id.clone(),
         parent_agent_id: run.agent_id.clone(),
@@ -177,7 +182,7 @@ fn outcome_matches(on: AfterOutcome, status: RunStatus) -> bool {
 pub fn followers<'a>(agents: &'a [AgentSpec], finished: &RunRecord, isolated: &HashSet<String>) -> Vec<&'a AgentSpec> {
     // A wizard's test sets nothing off; nor does a console's request, which
     // reaches only the agent it was made to (see console_bridge.rs).
-    if matches!(finished.trigger, RunTrigger::Test | RunTrigger::Console) {
+    if finished.chat.is_some() || matches!(finished.trigger, RunTrigger::Test | RunTrigger::Console) {
         return Vec::new();
     }
     let path = path_of(finished);
@@ -448,6 +453,7 @@ mod tests {
             cost_usd: None,
             link,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         }
@@ -559,11 +565,26 @@ mod tests {
     }
 
     #[test]
+    fn chat_never_triggers_a_pipeline_and_mission_scope_survives_handoffs() {
+        let mut lead = run("lead", RunStatus::Success, RunTrigger::Manual, None);
+        let mut peer = agent("peer", Autonomy::Read);
+        peer.enabled = true;
+        peer.triggers.after = Some(AfterAgent { agent_id: "lead".into(), on: AfterOutcome::Success });
+        lead.chat = Some(store::TeamChat { team_id:"team".into(), message:"hi".into(), batch:"b".into(), broadcast:false });
+        assert!(followers(std::slice::from_ref(&peer), &lead, &none()).is_empty());
+        lead.chat = None;
+        lead.mission = Some(store::Mission { team_id:"team".into(), objective:"go".into(), from_console:true });
+        let next = run("peer", RunStatus::Success, RunTrigger::Chain, Some(link_from(&lead)));
+        assert_eq!(link_from(&next).console_team.as_deref(), Some("team"));
+    }
+
+    #[test]
     fn sessions_carry_the_line_of_agents() {
         let token = open_session(
             &agent("b", Autonomy::Read),
             "r2",
             Some(&RunLink {
+                console_team: None,
                 conversation_id: "r1".into(),
                 parent_run_id: "r1".into(),
                 parent_agent_id: "a".into(),
@@ -571,6 +592,7 @@ mod tests {
                 rehearsal: false,
             }),
             true,
+            None,
         );
         let session = session(&token).unwrap();
         assert_eq!(session.path, ["a", "b"]);
@@ -579,7 +601,7 @@ mod tests {
         assert!(session.child_link().rehearsal);
         close_session(&token);
         assert!(self::session(&token).is_none());
-        let root_token = open_session(&agent("a", Autonomy::Read), "r9", None, false);
+        let root_token = open_session(&agent("a", Autonomy::Read), "r9", None, false, None);
         assert_eq!(self::session(&root_token).unwrap().conversation_id, "r9");
         close_session(&root_token);
     }

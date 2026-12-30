@@ -295,6 +295,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         };
@@ -318,6 +319,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         };

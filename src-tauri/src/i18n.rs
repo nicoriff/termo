@@ -166,6 +166,8 @@ pub enum Msg<'a> {
     ProjectDailyLimit(u32),
     ProjectNotFound,
     ProjectNoEntry,
+    TeamUnavailable,
+    TeamMessageInvalid,
     ProjectDraftFailed(&'a str),
     ProjectImproveFailed(&'a str),
     ProjectImportNotProject,
@@ -630,6 +632,10 @@ fn tr_in(lang: Lang, msg: Msg) -> String {
         (ProjectNotFound, Es) => "El proyecto ya no existe".into(),
         (ProjectNotFound, En) => "The project no longer exists".into(),
 
+        (TeamUnavailable, Es) => "El equipo o el destinatario no está disponible. Revisá los permisos y los miembros activos.".into(),
+        (TeamUnavailable, En) => "Team or recipient unavailable. Check permissions and active members.".into(),
+        (TeamMessageInvalid, Es) => "Escribí un mensaje de hasta 8.000 caracteres.".into(),
+        (TeamMessageInvalid, En) => "Enter a message of up to 8,000 characters.".into(),
         (ProjectNoEntry, Es) => "Elegí el agente de entrada del proyecto en su configuración".into(),
         (ProjectNoEntry, En) => "Choose the project's entry agent in its settings".into(),
 
@@ -1020,6 +1026,8 @@ mod tests {
             Msg::AgentFavoriteInvalid,
             Msg::ProjectDailyLimit(20),
             Msg::ProjectNotFound,
+            Msg::TeamUnavailable,
+            Msg::TeamMessageInvalid,
             Msg::ProjectNoEntry,
             Msg::ProjectDraftFailed("timeout"),
             Msg::ProjectImproveFailed("timeout"),

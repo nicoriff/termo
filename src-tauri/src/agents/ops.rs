@@ -215,10 +215,14 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
             let ProjectDelete { id, delete_agents } = args(value)?;
             reply(project_delete(agents, &id, delete_agents)?)
         }
+        "team_chat" => {
+            let request: super::team_chat::Request = args(value)?;
+            reply(super::team_chat::send(agents, request, false)?)
+        }
         "team_mission" => {
             let TeamMission { id, objective } = args(value)?;
             let entry = projects::mission_entry(root, &id, &objective)?;
-            reply(agents.runner.start_mission(&agents.hub, &entry)?)
+            reply(agents.runner.start_mission(&agents.hub, &entry, false)?)
         }
         "project_run" => {
             let ProjectRun { id, rehearsal } = args(value)?;

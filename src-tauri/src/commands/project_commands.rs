@@ -76,6 +76,16 @@ pub async fn project_run(app: tauri::AppHandle, id: String, rehearsal: bool) -> 
 }
 
 #[tauri::command]
+pub fn swarm_tasks(app: tauri::AppHandle, agent_id: String, run_id: String) -> Result<Vec<crate::agents::swarm::Task>, String> {
+    Ok(crate::agents::swarm::read(&root(&app)?, &agent_id, &run_id))
+}
+
+#[tauri::command]
+pub async fn team_chat(app: tauri::AppHandle, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    dispatch(app, "team_chat", request).await
+}
+
+#[tauri::command]
 pub async fn team_mission(app: tauri::AppHandle, id: String, objective: String) -> Result<RunRecord, String> {
     dispatch(app, "team_mission", json!({ "id": id, "objective": objective })).await
 }

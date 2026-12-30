@@ -144,6 +144,7 @@ impl Context<'_> {
             "ping" => result_reply(id, json!({})),
             "tools/list" => {
                 let mut list = tools(self.session);
+                list.extend(super::swarm::tools(self.root, self.session));
                 list.extend(kanban::tools::tools(self.root, self.session));
                 result_reply(id, json!({ "tools": list }))
             }
@@ -162,6 +163,9 @@ impl Context<'_> {
     }
 
     fn call(&self, name: &str, args: &Value) -> Result<String, String> {
+        if name.starts_with("swarm_") {
+            return super::swarm::call(self.root, self.session, name, args);
+        }
         if kanban::tools::is_tool(name) {
             return kanban::tools::call(self.hub, self.session, name, args);
         }
@@ -314,7 +318,7 @@ mod tests {
         let mut caller = AgentSpec { id: "a".into(), name: "A".into(), ..AgentSpec::default() };
         caller.collaboration.contacts = contacts.iter().map(|id| id.to_string()).collect();
         caller.collaboration.board = board;
-        Session { caller, run_id: "r".into(), conversation_id: "r".into(), path: vec!["a".into()], rehearsal: false }
+        Session { console_team: None, caller, run_id: "r".into(), conversation_id: "r".into(), path: vec!["a".into()], rehearsal: false }
     }
 
     fn names(session: &Session) -> Vec<String> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentConversation, projectRuns, type AgentSpec, type RunRecord } from "$lib/core/agents-client";
+  import { swarmTasks, type SwarmTask, agentConversation, projectRuns, type AgentSpec, type RunRecord } from "$lib/core/agents-client";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { t } from "$lib/i18n/i18n.svelte";
   import { themeStore } from "$lib/theme/theme-store.svelte";
@@ -7,7 +7,8 @@
   import { TRIGGER_KEYS, formatDuration } from "./agent-spec";
   import { missionTree, type MissionNode } from "./mission-tree";
 
-  let { projectId, agents, signature, missionId = $bindable(), reuse }: {
+  let { swarm, projectId, agents, signature, missionId = $bindable(), reuse }: {
+    swarm: boolean;
     projectId: string;
     agents: AgentSpec[];
     signature: string;
@@ -22,6 +23,29 @@
   const selected = $derived(roots?.find((run) => run.id === missionId) ?? roots?.[0]);
   const live = $derived(agents.map((agent) => agentsStore.lastRun[agent.id]).filter(Boolean));
   const flow = $derived(missionTree(selected, history, live));
+  let tasks = $state<SwarmTask[]>([]);
+  let taskError = $state("");
+  $effect(() => {
+    const mission = selected;
+    const running = flow?.active;
+    if (!mission || !swarm) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh(agentId: string, runId: string) {
+      try {
+        const items = await swarmTasks(agentId, runId);
+        if (current) {
+          tasks = items;
+          taskError = "";
+        }
+      } catch (reason) {
+        if (current) taskError = String(reason);
+      }
+      if (current && running) timer = setTimeout(() => void refresh(agentId, runId), 2000);
+    }
+    void refresh(mission.agentId, mission.id);
+    return () => { current = false; clearTimeout(timer); };
+  });
   const colors = $derived(themeStore.current.colors);
   const statuses = {
     running: "agents.run.status.running", success: "agents.run.status.success",
@@ -97,12 +121,33 @@
   </div>
   <p class="goal">{selected.mission.objective}</p>
   <p class="meta">{t("agents.teams.counts", { n: String(flow.count), active: String(flow.active) })}</p>
+  {#if taskError}<p role="alert">{taskError}</p>{/if}
+  {#if swarm && tasks.length}
+    <section class="queue">
+      <strong>{t("agents.teams.queue", { done: String(tasks.filter((task) => task.result).length), total: String(tasks.length) })}</strong>
+      {#each tasks as task}
+        <details>
+          <summary>
+            <span class="meta">{task.result ? "✓" : task.agentId ? "◉" : "○"}
+              {task.agentId ? agents.find((agent) => agent.id === task.agentId)?.name ?? t("agents.run.deleted") : t("agents.teams.unassigned")}
+            </span>
+            {task.title}
+          </summary>
+          <p class="goal">{task.result ?? (task.agentId ? t("agents.teams.working") : t("agents.teams.unassigned"))}</p>
+        </details>
+      {/each}
+    </section>
+  {/if}
   <ul class="tree">{@render branch(flow.root)}</ul>
 {:else if !listError}
   <p class="meta">{roots ? t("agents.teams.none") : t("agents.teams.loading")}</p>
 {/if}
 
 <style>
+  .queue { border: 1px solid var(--tabbar-border, #444); padding: 12px; border-radius: 8px; }
+  details { margin-top: 8px; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+  summary .meta { margin-right: 8px; }
   .picker, .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .picker select { flex: 1; min-width: 140px; background: var(--terminal-bg, #232323); }
   button, select {

@@ -262,6 +262,7 @@ pub fn export_project(project: &Project, specs: &[AgentSpec], now: i64) -> Strin
         kanban_id: String::new(),
         created_at: 0,
         updated_at: 0,
+        console_missions: false,
         ..project.clone()
     };
     let file = ProjectFile {
@@ -292,6 +293,7 @@ pub fn import_project(
     let ids: Vec<String> = agents.iter().map(|spec| spec.id.clone()).collect();
     let mut taken: Vec<String> = existing_projects.iter().map(|name| name.to_lowercase()).collect();
     let mut project = file.project;
+    project.console_missions = false;
     project.id = new_id();
     project.name = free_name(&project.name, "Proyecto", &mut taken);
     project.created_at = 0;

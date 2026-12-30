@@ -100,7 +100,8 @@ export interface RunLink {
 }
 
 export interface RunRecord {
-  mission?: { teamId: string; objective: string };
+  mission?: { teamId: string; objective: string; fromConsole?: boolean };
+  chat?: { teamId: string; batch: string; message: string; broadcast: boolean };
   id: string;
   agentId: string;
   trigger: RunTrigger;
@@ -174,6 +175,8 @@ export interface Project {
   workDir: string;
   /** A team: its agents only talk among themselves and share its own board. */
   isolated: boolean;
+  consoleMissions?: boolean;
+  swarm?: boolean;
   /** The agent "Run project" starts. */
   entryAgentId: string;
   limits: { maxRunsPerDay: number };
@@ -241,6 +244,26 @@ export function moveAgent(agentId: string, projectId: string): Promise<AgentSpec
 
 export function setProjectEnabled(id: string, enabled: boolean): Promise<AgentSpec[]> {
   return invoke("project_set_enabled", { id, enabled });
+}
+
+export interface ChatDelivery {
+  agentId: string;
+  run: RunRecord | null;
+  error: string | null;
+}
+
+export function askTeam(team: string, member: string, message: string): Promise<ChatDelivery[]> {
+  return invoke("team_chat", { request: { team, member, message } });
+}
+
+export interface SwarmTask {
+  title: string;
+  agentId: string | null;
+  result: string | null;
+}
+
+export function swarmTasks(agentId: string, runId: string): Promise<SwarmTask[]> {
+  return invoke("swarm_tasks", { agentId, runId });
 }
 
 export function startTeamMission(id: string, objective: string): Promise<RunRecord> {

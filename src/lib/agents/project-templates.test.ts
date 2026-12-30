@@ -45,7 +45,13 @@ describe("project templates", () => {
     const [left, right] = build("peers");
     expect(left.collaboration.contacts).toEqual([right.id]);
     expect(right.collaboration.contacts).toEqual([left.id]);
-    const [plan, ...workers] = build("swarm");
+    const swarm = buildFromTemplate(
+      PROJECT_TEMPLATES.find((item) => item.id === "swarm")!, (key) => key, "", () => crypto.randomUUID(),
+    );
+    expect(swarm.project.swarm).toBe(true);
+    expect(swarm.project.consoleMissions).toBeFalsy();
+    expect(swarm.agents.every((agent) => agent.collaboration.board)).toBe(true);
+    const [plan, ...workers] = swarm.agents;
     expect(workers).toHaveLength(3);
     expect(workers.every((agent) => agent.triggers.after?.agentId === plan.id)).toBe(true);
     const [proposal, critic, arbiter] = build("debate");

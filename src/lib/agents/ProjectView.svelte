@@ -24,6 +24,7 @@
   import { aiEngine } from "./ai-engine.svelte";
   import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
+  import TeamChat from "./TeamChat.svelte";
   import MissionFlow from "./MissionFlow.svelte";
   import ProjectGraph from "./ProjectGraph.svelte";
 
@@ -39,9 +40,10 @@
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
   let missionId = $state("");
-  type Tab = "missions" | "overview" | "activity" | "board" | "improve" | "versions";
+  type Tab = "chat" | "missions" | "overview" | "activity" | "board" | "improve" | "versions";
   const TABS: { id: Tab; label: MessageKey }[] = [
     { id: "overview", label: "agents.projects.view.tabs.overview" },
+    { id: "chat", label: "agents.teams.chat" },
     { id: "missions", label: "agents.teams.missions" },
     { id: "activity", label: "agents.projects.view.tabs.activity" },
     { id: "board", label: "agents.projects.view.tabs.board" },
@@ -261,7 +263,7 @@
     {#if error}<p class="error">{error}</p>{/if}
 
     <nav class="tabs">
-      {#each TABS.filter((item) => isTeam || item.id !== "missions") as item (item.id)}
+      {#each TABS.filter((item) => isTeam || (item.id !== "missions" && item.id !== "chat")) as item (item.id)}
         <button class="tab" class:current={tab === item.id} onclick={() => (tab = item.id)}>{t(item.label)}</button>
       {/each}
     </nav>
@@ -328,8 +330,10 @@
           </div>
         {/if}
         <button class="button add" onclick={newAgent}>+ {t("agents.projects.newAgentHere")}</button>
+      {:else if tab === "chat" && isTeam}
+        <TeamChat {projectId} {agents} {signature} entryId={project.entryAgentId} />
       {:else if tab === "missions" && isTeam}
-        <MissionFlow {projectId} {agents} {signature} bind:missionId
+        <MissionFlow swarm={!!project.swarm} {projectId} {agents} {signature} bind:missionId
           reuse={(text) => { objective = text; tab = "overview"; }} />
       {:else if tab === "activity"}
         {#each runs as item (item.id)}
@@ -339,7 +343,7 @@
             <span class="dot" style="background:{statusColor(item.status)}"></span>
             <span class="agent-name">{agent?.icon ?? "🤖"} {agent?.name ?? t("agents.run.deleted")}</span>
             <span class="muted small">
-              {item.mission?.teamId === projectId ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
+              {item.chat?.teamId === projectId ? t("agents.teams.chat") : item.mission?.teamId === projectId ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
             </span>
             {#if item.mission?.teamId === projectId}
               <span class="grow" title={item.mission.objective}>{item.mission.objective}</span>

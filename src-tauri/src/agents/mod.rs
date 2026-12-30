@@ -31,6 +31,8 @@ pub mod secrets;
 pub mod spec;
 pub mod store;
 pub mod team;
+pub mod team_chat;
+pub mod swarm;
 pub mod webhook;
 
 /// `termo --run-agent <id> <event>`, called by the git hook Termo installs

@@ -161,6 +161,7 @@ export function buildFromTemplate(
     goal: translate(templateDescription(template)),
     workDir,
     isolated: true,
+    swarm: template.id === "swarm",
     limits: { maxRunsPerDay: 30 },
     orchestrationId: "",
   };
@@ -178,7 +179,7 @@ export function buildFromTemplate(
     spec.triggers.schedule = member.schedule ? structuredClone(member.schedule) : null;
     spec.triggers.after = member.after ? { agentId: ids.get(member.after.key)!, on: member.after.on } : null;
     spec.collaboration.contacts = (member.contacts ?? []).map((contact) => ids.get(contact)!);
-    spec.collaboration.board = member.board ?? false;
+    spec.collaboration.board = project.swarm || (member.board ?? false);
     spec.enabled = false;
     spec.projectId = project.id;
     return spec;

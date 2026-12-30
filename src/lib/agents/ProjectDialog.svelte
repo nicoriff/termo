@@ -186,6 +186,21 @@
         <span class="hint">{t("agents.projects.dialog.teamHint")}</span>
       </span>
     </label>
+    {#if editing && project.isolated}
+      <label class="toggle">
+        <input type="checkbox" bind:checked={project.consoleMissions} />
+        <span>
+          <span class="toggle-title">{t("agents.teams.console")}</span>
+          <span class="hint">{t("agents.teams.consoleHint")}</span>
+        </span>
+      </label>
+      {#if project.consoleMissions}
+        {#each projectAgents as member (member.id)}
+          {@const ready = member.enabled && member.collaboration.fromConsoles && (member.autonomy !== "run" || member.collaboration.consolesMayRun)}
+          <div class="hint">{ready ? "✓" : "–"} {member.name} · {ready ? t("agents.teams.available") : t("agents.teams.unavailable")}</div>
+        {/each}
+      {/if}
+    {/if}
     {#if editing}
       <label class="label" for="project-entry">{t("agents.projects.dialog.entry")}</label>
       <p class="hint">{t("agents.projects.dialog.entryHint")}</p>

@@ -203,12 +203,27 @@ impl Runner {
         link: Option<RunLink>,
         rehearsal: bool,
     ) -> Result<RunRecord, String> {
-        self.start_run(hub, spec, trigger, context, link, rehearsal, None)
+        let console = link.as_ref().and_then(|link| link.console_team.as_deref());
+        if let Some(team_id) = console {
+            super::team_chat::authorize_member(hub.root(), team_id, spec)?;
+            super::console_bridge::admit()?;
+        }
+        let metered = console.is_some();
+        let result = self.start_run(hub, spec, trigger, context, link, rehearsal, None, None);
+        if metered && result.is_err() {
+            super::console_bridge::refund();
+        }
+        result
     }
 
-    pub fn start_mission(self: &Arc<Self>, hub: &Hub, entry: &AgentSpec) -> Result<RunRecord, String> {
-        let mission = store::Mission { team_id: entry.project_id.clone(), objective: entry.task.clone() };
-        self.start_run(hub, entry, RunTrigger::Manual, None, None, false, Some(mission))
+    pub fn start_mission(self: &Arc<Self>, hub: &Hub, entry: &AgentSpec, from_console: bool) -> Result<RunRecord, String> {
+        let mission = store::Mission { from_console, team_id: entry.project_id.clone(), objective: entry.task.clone() };
+        self.start_run(hub, entry, RunTrigger::Manual, None, None, false, Some(mission), None)
+    }
+
+    pub fn start_chat(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec, chat: store::TeamChat, console: bool) -> Result<RunRecord, String> {
+        let trigger = if console { RunTrigger::Console } else { RunTrigger::Manual };
+        self.start_run(hub, spec, trigger, None, None, false, None, Some(chat))
     }
 
     fn start_run(
@@ -220,6 +235,7 @@ impl Runner {
         link: Option<RunLink>,
         rehearsal: bool,
         mission: Option<store::Mission>,
+        chat: Option<store::TeamChat>,
     ) -> Result<RunRecord, String> {
         // Every way a run starts comes through here: none while Modo IA is off.
         if !crate::ai_mode::enabled() {
@@ -284,8 +300,10 @@ impl Runner {
         // Working with other agents: Termo's MCP server, reached with a token
         // only this run holds. Without the port there's no server to reach,
         // and the run simply goes without those tools.
+        let console_team = mission.as_ref().filter(|m| m.from_console).map(|m| m.team_id.clone())
+            .or_else(|| link.as_ref()?.console_team.clone());
         let team_token = (spec.collaboration.is_on() && webhook::listening())
-            .then(|| team::open_session(spec, &run_id, link.as_ref(), rehearsal));
+            .then(|| team::open_session(spec, &run_id, link.as_ref(), rehearsal, console_team));
         let team_spec = team_token.as_ref().map(|_| with_team_server(spec, &webhook::mcp_url()));
         if let Some(token) = &team_token {
             secret_values.insert(TEAM_TOKEN_VAR.to_string(), token.clone());
@@ -409,6 +427,7 @@ impl Runner {
             link,
             rehearsal,
             mission,
+            chat,
             failure: None,
         };
         let _ = store::save_run_in(&root, &record);
@@ -621,6 +640,7 @@ impl Runner {
             if let Some(token) = &team_token {
                 team::close_session(token);
             }
+            super::swarm::release(&log.root, &finished);
             let _ = store::save_run_in(&log.root, &finished);
             store::prune_runs_in(&log.root, &finished.agent_id);
             log.step(RunEvent {

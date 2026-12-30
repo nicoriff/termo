@@ -74,6 +74,8 @@ pub enum RunTrigger {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RunLink {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub console_team: Option<String>,
     pub conversation_id: String,
     pub parent_run_id: String,
     pub parent_agent_id: String,
@@ -85,7 +87,18 @@ pub struct RunLink {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct TeamChat {
+    pub team_id: String,
+    pub batch: String,
+    pub message: String,
+    pub broadcast: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Mission {
+    #[serde(default)]
+    pub from_console: bool,
     pub team_id: String,
     pub objective: String,
 }
@@ -99,6 +112,8 @@ pub struct RunRecord {
     /// Only the root run carries the team's objective. Older runs have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mission: Option<Mission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<TeamChat>,
     pub status: RunStatus,
     /// Unix milliseconds.
     pub started_at: i64,
@@ -240,6 +255,7 @@ pub fn prune_runs_in(root: &Path, agent_id: &str) {
         return;
     };
     for run in list_runs_in(root, agent_id).into_iter().skip(KEEP_RUNS) {
+        let _ = fs::remove_file(dir.join(format!("{}.swarm", run.id)));
         let _ = fs::remove_file(dir.join(format!("{}.json", run.id)));
         let _ = fs::remove_file(dir.join(format!("{}.log.jsonl", run.id)));
     }
@@ -302,6 +318,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
             mission: None,
             failure: None,
         }
@@ -367,6 +384,7 @@ mod tests {
         save_run_in(&root, &run("a", "r1", 1)).unwrap();
         let mut child = run("b", "r2", 2);
         child.link = Some(RunLink {
+            console_team: None,
             conversation_id: "r1".into(),
             parent_run_id: "r1".into(),
             parent_agent_id: "a".into(),
