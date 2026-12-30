@@ -25,6 +25,16 @@ export interface ProjectTemplate {
 
 export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
+    id: "council",
+    icon: "🏛️",
+    entry: "moderator",
+    members: [
+      { key: "moderator", icon: "🧭", autonomy: "read", contacts: ["architect", "critic"] },
+      { key: "architect", icon: "📐", autonomy: "read" },
+      { key: "critic", icon: "🔎", autonomy: "read" },
+    ],
+  },
+  {
     id: "prPipeline",
     icon: "🔀",
     entry: "reviewer",

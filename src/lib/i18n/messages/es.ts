@@ -2327,6 +2327,21 @@ export const es = {
         estimate: "Con el cambio, el plan pasa a costar unos {cost}.",
       },
     },
+    teams: {
+      paused: "Los miembros pausados no recibirán consultas ni tareas automáticas. Activá los que deban participar antes de iniciar la misión.",
+      title: "Equipos",
+      projects: "Proyectos",
+      new: "Nuevo equipo",
+      create: "Crear equipo",
+      mission: "Nueva misión",
+      placeholder: "¿Qué querés que haga el equipo esta vez?",
+      start: "Iniciar misión",
+      hint: "{name} recibe este objetivo en lugar de su tarea habitual solo para esta ejecución. Conserva sus instrucciones y permisos.",
+      missing: "Agregá miembros y elegí el agente de entrada en la configuración para asignar misiones.",
+      label: "Misión",
+      usual: "Ejecutar tarea habitual",
+      busy: "El agente de entrada está trabajando.",
+    },
     projects: {
       new: "Nuevo proyecto",
       orNew: "o creá un proyecto",
@@ -2456,6 +2471,30 @@ export const es = {
         },
       },
       templates: {
+        council: {
+          name: "Consejo técnico",
+          description: "Dos especialistas analizan la misión por separado. El coordinador reúne sus conclusiones sin modificar archivos.",
+          agents: {
+            moderator: {
+              name: "Coordinador",
+              description: "Consulta al consejo y recomienda una decisión.",
+              task: "Evaluá qué mejora técnica conviene priorizar en este proyecto.",
+              instructions: "Usá list_agents y consultá a cada especialista disponible con ask_agent. Enviá el objetivo actual y el contexto necesario a cada uno sin compartir la opinión del otro. Resumí acuerdos, diferencias, evidencia y una recomendación. Si falta una respuesta o no hay herramientas, indicá qué consulta quedó pendiente. No inventes opiniones.",
+            },
+            architect: {
+              name: "Arquitectura",
+              description: "Evalúa alternativas y costos de implementación.",
+              task: "Analizá la consulta recibida desde el punto de vista del diseño técnico.",
+              instructions: "Compará alternativas concretas con evidencia del proyecto. Indicá costos y supuestos. No modifiques archivos.",
+            },
+            critic: {
+              name: "Revisión crítica",
+              description: "Busca riesgos, casos límite y formas de validar la propuesta.",
+              task: "Revisá los riesgos de la consulta recibida.",
+              instructions: "Buscá posibles regresiones, supuestos sin verificar y casos límite. Proponé comprobaciones concretas sin modificar archivos.",
+            },
+          },
+        },
         prPipeline: {
           name: "Pipeline de cambios",
           description: "Revisa los cambios, corre los tests y, si pasan, actualiza la documentación.",

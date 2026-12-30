@@ -645,6 +645,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            mission: None,
             failure: None,
         };
         let project = Project { name: "P".into(), ..Project::default() };

@@ -24,6 +24,17 @@ describe("project templates", () => {
     });
   }
 
+  it("routes council missions to a moderator with two independent read-only contacts", () => {
+    const template = PROJECT_TEMPLATES.find((item) => item.id === "council")!;
+    const { project, agents } = buildFromTemplate(template, (key) => key, "", () => crypto.randomUUID());
+    const moderator = agents.find((agent) => agent.id === project.entryAgentId)!;
+    const peers = agents.filter((agent) => agent !== moderator);
+    expect(peers).toHaveLength(2);
+    expect(new Set(moderator.collaboration.contacts)).toEqual(new Set(peers.map((agent) => agent.id)));
+    expect(peers.every((agent) => agent.collaboration.contacts.length === 0)).toBe(true);
+    expect(agents.every((agent) => agent.autonomy === "read" && !agent.triggers.after)).toBe(true);
+  });
+
   it("wire their agents to each other and arrive paused", () => {
     let n = 0;
     for (const template of PROJECT_TEMPLATES) {

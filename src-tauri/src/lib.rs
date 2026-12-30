@@ -416,6 +416,7 @@ pub fn run() {
             commands::project_commands::agent_move,
             commands::project_commands::project_set_enabled,
             commands::project_commands::project_run,
+            commands::project_commands::team_mission,
             commands::project_commands::project_stop,
             commands::project_commands::project_stats,
             commands::project_commands::project_runs,

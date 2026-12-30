@@ -203,6 +203,24 @@ impl Runner {
         link: Option<RunLink>,
         rehearsal: bool,
     ) -> Result<RunRecord, String> {
+        self.start_run(hub, spec, trigger, context, link, rehearsal, None)
+    }
+
+    pub fn start_mission(self: &Arc<Self>, hub: &Hub, entry: &AgentSpec) -> Result<RunRecord, String> {
+        let mission = store::Mission { team_id: entry.project_id.clone(), objective: entry.task.clone() };
+        self.start_run(hub, entry, RunTrigger::Manual, None, None, false, Some(mission))
+    }
+
+    fn start_run(
+        self: &Arc<Self>,
+        hub: &Hub,
+        spec: &AgentSpec,
+        trigger: RunTrigger,
+        context: Option<&str>,
+        link: Option<RunLink>,
+        rehearsal: bool,
+        mission: Option<store::Mission>,
+    ) -> Result<RunRecord, String> {
         // Every way a run starts comes through here: none while Modo IA is off.
         if !crate::ai_mode::enabled() {
             return Err(tr(Msg::AiModeOff));
@@ -390,6 +408,7 @@ impl Runner {
             cost_usd: None,
             link,
             rehearsal,
+            mission,
             failure: None,
         };
         let _ = store::save_run_in(&root, &record);

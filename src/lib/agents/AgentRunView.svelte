@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import {
+    startTeamMission,
     agentConversation,
     agentRunLog,
     agentRuns,
@@ -156,8 +157,10 @@
     if (!agent) return;
     error = "";
     try {
-      const started = await agentsStore.run(agent);
-      workspaceStore.openAgentRun(agentId, started.id, agent.name);
+      const started = run?.mission
+        ? await startTeamMission(run.mission.teamId, run.mission.objective)
+        : await agentsStore.run(agent);
+      workspaceStore.openAgentRun(started.agentId, started.id, agentNamed(started.agentId)?.name ?? "");
     } catch (reason) {
       error = String(reason);
     }
@@ -210,7 +213,7 @@
         <span class="dot" style="background:{statusColor(item.status)}"></span>
         <span class="history-text">
           <span>{t(age.key, age.params)}</span>
-          <span class="history-sub">{t(TRIGGER_KEYS[item.trigger])}</span>
+          <span class="history-sub">{item.mission ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}</span>
         </span>
       </button>
     {:else}
@@ -230,7 +233,7 @@
           <span class="dot" style="background:{statusColor(item.status)}"></span>
           <span class="history-text">
             <span>{other?.icon ?? "🤖"} {other?.name ?? t("agents.run.deleted")}</span>
-            <span class="history-sub">{t(TRIGGER_KEYS[item.trigger])}</span>
+            <span class="history-sub">{item.mission ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}</span>
           </span>
         </button>
       {/each}
@@ -249,6 +252,9 @@
             {#if run.costUsd != null}· US$ {run.costUsd.toFixed(2)}{/if}
             {#if run.rehearsal}<span class="rehearsal-badge">{t("agents.run.rehearsal")}</span>{/if}
           </span>
+          {#if run.mission}
+            <span class="mission-objective" title={run.mission.objective}>{t("agents.teams.label")} · {run.mission.objective}</span>
+          {/if}
           {#if run.link}
             {@const link = run.link}
             <button
@@ -481,6 +487,13 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .mission-objective {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
   }
 
   .run-name {

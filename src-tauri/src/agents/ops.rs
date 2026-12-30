@@ -80,6 +80,12 @@ struct ProjectDelete {
 }
 
 #[derive(Deserialize)]
+struct TeamMission {
+    id: String,
+    objective: String,
+}
+
+#[derive(Deserialize)]
 struct ProjectRun {
     id: String,
     rehearsal: bool,
@@ -208,6 +214,11 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
         "project_delete" => {
             let ProjectDelete { id, delete_agents } = args(value)?;
             reply(project_delete(agents, &id, delete_agents)?)
+        }
+        "team_mission" => {
+            let TeamMission { id, objective } = args(value)?;
+            let entry = projects::mission_entry(root, &id, &objective)?;
+            reply(agents.runner.start_mission(&agents.hub, &entry)?)
         }
         "project_run" => {
             let ProjectRun { id, rehearsal } = args(value)?;

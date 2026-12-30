@@ -2328,6 +2328,21 @@ export const en: Messages = {
         estimate: "With the change, the plan is expected to cost about {cost}.",
       },
     },
+    teams: {
+      paused: "Paused members cannot receive requests or automatic tasks. Enable the members you need before starting the mission.",
+      title: "Teams",
+      projects: "Projects",
+      new: "New team",
+      create: "Create team",
+      mission: "New mission",
+      placeholder: "What should the team do this time?",
+      start: "Start mission",
+      hint: "{name} receives this objective in place of its usual task for this run only. Its instructions and permissions stay the same.",
+      missing: "Add members and choose an entry agent in settings to assign missions.",
+      label: "Mission",
+      usual: "Run usual task",
+      busy: "The entry agent is busy.",
+    },
     projects: {
       new: "New project",
       orNew: "or create a project",
@@ -2457,6 +2472,30 @@ export const en: Messages = {
         },
       },
       templates: {
+        council: {
+          name: "Technical council",
+          description: "Two specialists assess each mission independently. A moderator combines their findings without editing files.",
+          agents: {
+            moderator: {
+              name: "Moderator",
+              description: "Consults the council and recommends a decision.",
+              task: "Assess which technical improvement this project should prioritize.",
+              instructions: "Use list_agents and ask each available specialist via ask_agent. Send each the current objective and necessary context without sharing the other opinion. Summarize agreement, disagreements, evidence and a recommendation. If tools or replies are missing, identify missing input. Never invent opinions.",
+            },
+            architect: {
+              name: "Architecture",
+              description: "Assesses alternatives and implementation costs.",
+              task: "Analyze the incoming question from a technical design perspective.",
+              instructions: "Compare concrete options using evidence from the project. State costs and assumptions. Do not modify files.",
+            },
+            critic: {
+              name: "Critical review",
+              description: "Looks for risks, edge cases and ways to validate the proposal.",
+              task: "Assess risks in the incoming question.",
+              instructions: "Look for possible regressions, unverified assumptions and edge cases. Suggest concrete checks without editing files.",
+            },
+          },
+        },
         prPipeline: {
           name: "Change pipeline",
           description: "Reviews the changes, runs the tests and, if they pass, updates the docs.",

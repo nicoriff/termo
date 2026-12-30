@@ -8,6 +8,7 @@
     improveProject,
     projectRuns,
     projectStats,
+    startTeamMission,
     projectVersions,
     removeBoardEntry,
     type AgentSpec,
@@ -29,6 +30,10 @@
 
   const project = $derived(agentsStore.project(projectId));
   const agents = $derived(agentsStore.agentsOf(projectId));
+  const isTeam = $derived(project?.isolated && !project.orchestrationId && !project.kanbanId);
+  const entry = $derived(agents.find((agent) => agent.id === project?.entryAgentId));
+  let objective = $state("");
+  let starting = $state(false);
   const anyRunning = $derived(agents.some((agent) => agentsStore.isRunning(agent.id)));
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
@@ -128,6 +133,18 @@
     });
   }
 
+  async function launchMission() {
+    if (!isTeam || !entry || !objective.trim() || starting || agentsStore.isRunning(entry.id)) return;
+    starting = true;
+    const name = entry.name;
+    await act(async () => {
+      const started = await startTeamMission(projectId, objective.trim());
+      objective = "";
+      workspaceStore.openAgentRun(started.agentId, started.id, name);
+    });
+    starting = false;
+  }
+
   function newAgent() {
     if (!project) return;
     const spec = newAgentSpec(crypto.randomUUID());
@@ -225,8 +242,8 @@
         <button class="button" title={t("agents.projects.view.rehearseHint")} disabled={!project.entryAgentId} onclick={() => void run(true)}>
           🎭 {t("agents.projects.view.rehearse")}
         </button>
-        <button class="button primary" disabled={!project.entryAgentId} onclick={() => void run(false)}>
-          ▶ {t("agents.projects.view.run")}
+        <button class="button" class:primary={!isTeam} disabled={!project.entryAgentId} onclick={() => void run(false)}>
+          ▶ {isTeam ? t("agents.teams.usual") : t("agents.projects.view.run")}
         </button>
         <button
           class="button"
@@ -248,6 +265,36 @@
 
     <div class="body">
       {#if tab === "overview"}
+        {#if isTeam}
+          <form class="mission" onsubmit={(event) => { event.preventDefault(); void launchMission(); }}>
+            <label for={"mission-" + projectId}>{t("agents.teams.mission")}</label>
+            <textarea
+              id={"mission-" + projectId}
+              bind:value={objective}
+              disabled={starting}
+              rows="3"
+              placeholder={t("agents.teams.placeholder")}
+            ></textarea>
+            {#if agents.some((agent) => agent.id !== entry?.id && !agent.enabled)}
+              <span class="small warning">{t("agents.teams.paused")}</span>
+            {/if}
+            <div class="mission-actions">
+              <span class="muted small">
+                {#if !entry}
+                  {t("agents.teams.missing")}
+                {:else if agentsStore.isRunning(entry.id)}
+                  {t("agents.teams.busy")}
+                {:else}
+                  {t("agents.teams.hint", { name: entry.name })}
+                {/if}
+              </span>
+              <button class="button primary" type="submit"
+                disabled={starting || !objective.trim() || !entry || agentsStore.isRunning(entry.id)}>
+                {t("agents.teams.start")}
+              </button>
+            </div>
+          </form>
+        {/if}
         {#if stats}
           <div class="stats">
             <span>
@@ -286,8 +333,11 @@
             <span class="dot" style="background:{statusColor(item.status)}"></span>
             <span class="agent-name">{agent?.icon ?? "🤖"} {agent?.name ?? t("agents.run.deleted")}</span>
             <span class="muted small">
-              {t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
+              {item.mission?.teamId === projectId ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
             </span>
+            {#if item.mission?.teamId === projectId}
+              <span class="grow" title={item.mission.objective}>{item.mission.objective}</span>
+            {/if}
             <span class="muted small right">
               {t(age.key, age.params)}{#if item.endedAt}{" · "}{formatDuration(item.endedAt - item.startedAt)}{/if}{#if item.costUsd != null}{" · "}US$ {item.costUsd.toFixed(2)}{/if}
             </span>
@@ -458,6 +508,44 @@
     overflow-y: auto;
     padding: 14px 16px 24px;
     scrollbar-width: thin;
+  }
+
+  .mission {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 14px;
+    border: 1px solid var(--tabbar-border, #2a2a2a);
+    border-radius: 8px;
+  }
+
+  .mission label {
+    font-weight: 600;
+  }
+
+  .mission textarea {
+    padding: 8px;
+    resize: vertical;
+    color: inherit;
+    font: inherit;
+    background: var(--titlebar-hover-bg, rgba(127, 127, 127, 0.08));
+    border: 1px solid transparent;
+    border-radius: 5px;
+  }
+
+  .mission textarea:focus {
+    outline: 1px solid var(--pane-active-border, #3a6df0);
+  }
+
+  .mission-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mission-actions button {
+    flex-shrink: 0;
   }
 
   .stats {

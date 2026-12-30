@@ -159,6 +159,22 @@ fn today_start_ms(now_ms: i64) -> i64 {
         .map_or(now_ms, |midnight| midnight.timestamp_millis())
 }
 
+/// Override only this invocation's task. Keep the entry agent's instructions,
+/// contacts and permissions, and never write the override to its spec.
+pub fn mission_entry(root: &Path, id: &str, objective: &str) -> Result<AgentSpec, String> {
+    let project = get_in(root, id)
+        .filter(|p| p.isolated && p.orchestration_id.is_empty() && p.kanban_id.is_empty())
+        .ok_or_else(|| tr(Msg::ProjectNotFound))?;
+    let mut entry = store::get_in(root, &project.entry_agent_id)
+        .filter(|agent| agent.project_id == id)
+        .ok_or_else(|| tr(Msg::ProjectNoEntry))?;
+    if objective.trim().is_empty() {
+        return Err(tr(Msg::AgentTaskMissing));
+    }
+    entry.task = objective.trim().to_owned();
+    Ok(entry)
+}
+
 /// Every run of the project's agents, newest first.
 pub fn runs_of(root: &Path, project_id: &str) -> Vec<RunRecord> {
     let mut runs: Vec<RunRecord> =
@@ -346,8 +362,31 @@ mod tests {
             cost_usd: Some(cost),
             link: None,
             rehearsal: false,
+            mission: None,
             failure: None,
         }
+    }
+
+    #[test]
+    fn missions_reuse_the_entry_without_changing_its_defaults() {
+        let root = temp_root("missions");
+        let mut team = Project { isolated: true, entry_agent_id: "lead".into(), ..project("team", "Team") };
+        save_in(&root, team.clone()).unwrap();
+        let mut lead = agent("lead", "team");
+        lead.task = "default".into();
+        lead.instructions = "coordinate".into();
+        store::save_in(&root, lead).unwrap();
+        for goal in ["review", "implement"] {
+            let entry = mission_entry(&root, "team", goal).unwrap();
+            assert_eq!(entry.task, goal);
+            assert_eq!(entry.instructions, "coordinate");
+        }
+        assert_eq!(store::get_in(&root, "lead").unwrap().task, "default");
+        assert!(mission_entry(&root, "team", " ").is_err());
+        team.isolated = false;
+        save_in(&root, team).unwrap();
+        assert!(mission_entry(&root, "team", "review").is_err());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

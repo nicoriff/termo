@@ -19,10 +19,22 @@
 
   const editing = uiState.projectDialog?.project ?? null;
 
+  const creatingTeam = uiState.projectDialog?.team ?? false;
+  const newTitle = $derived(creatingTeam ? t("agents.teams.new") : t("agents.projects.dialog.titleNew"));
+
+  function blankProject() {
+    const value = newProject(crypto.randomUUID());
+    if (creatingTeam) {
+      value.isolated = true;
+      value.icon = "🤝";
+    }
+    return value;
+  }
+
   type Mode = "empty" | "template" | "ai";
-  let mode = $state<Mode>("empty");
+  let mode = $state<Mode>(creatingTeam ? "template" : "empty");
   /** What's being set up: the project, and (from a template or AI) its team. */
-  let project = $state<Project>(editing ? structuredClone($state.snapshot(editing)) : newProject(crypto.randomUUID()));
+  let project = $state<Project>(editing ? structuredClone($state.snapshot(editing)) : blankProject());
   let draft = $state<GeneratedProject | null>(null);
   let selected = $state<string | null>(null);
   let description = $state("");
@@ -73,6 +85,7 @@
       const generated = await draftProject(description.trim(), project.workDir, engine);
       draft = generated;
       project = generated.project;
+      if (creatingTeam) project.isolated = true;
       selected = null;
     } catch (reason) {
       error = String(reason);
@@ -148,7 +161,7 @@
   </div>
   {#if showTeam}
     <label class="toggle">
-      <input type="checkbox" bind:checked={project.isolated} />
+      <input type="checkbox" disabled={creatingTeam} bind:checked={project.isolated} />
       <span>
         <span class="toggle-title">{t("agents.projects.dialog.team")}</span>
         <span class="hint">{t("agents.projects.dialog.teamHint")}</span>
@@ -179,7 +192,7 @@
     class="dialog"
     role="dialog"
     aria-modal="true"
-    aria-label={editing ? t("agents.projects.dialog.titleEdit") : t("agents.projects.dialog.titleNew")}
+    aria-label={editing ? t("agents.projects.dialog.titleEdit") : newTitle}
     tabindex="-1"
     bind:this={dialogEl}
     transition:fly={{ y: -16, duration: 180, easing: cubicOut }}
@@ -189,7 +202,7 @@
       <span class="dialog-icon">{project.icon}</span>
       <div class="dialog-heading">
         <span class="dialog-title">
-          {editing ? t("agents.projects.dialog.titleEdit") : draft ? t("agents.projects.review.title") : t("agents.projects.dialog.titleNew")}
+          {editing ? t("agents.projects.dialog.titleEdit") : draft ? t("agents.projects.review.title") : newTitle}
         </span>
         {#if project.name}<span class="dialog-sub">{project.name}</span>{/if}
       </div>
@@ -346,14 +359,14 @@
     <footer class="dialog-footer">
       {#if error}<span class="error">{error}</span>{:else}<span class="footer-hint">{t("agents.wizard.keysHint")}</span>{/if}
       {#if draft && !editing}
-        <button class="button" onclick={() => ((draft = null), (project = newProject(crypto.randomUUID())))}>
+        <button class="button" onclick={() => ((draft = null), (project = blankProject()))}>
           {t("agents.wizard.back")}
         </button>
       {/if}
       <button class="button" onclick={close}>{t("agents.wizard.cancel")}</button>
       {#if editing || draft || mode === "empty"}
         <button class="button primary" disabled={saving} onclick={() => void save()}>
-          {editing ? t("agents.wizard.save") : t("agents.projects.dialog.create")}
+          {editing ? t("agents.wizard.save") : creatingTeam ? t("agents.teams.create") : t("agents.projects.dialog.create")}
         </button>
       {/if}
     </footer>

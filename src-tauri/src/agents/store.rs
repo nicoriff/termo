@@ -85,10 +85,20 @@ pub struct RunLink {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct Mission {
+    pub team_id: String,
+    pub objective: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct RunRecord {
     pub id: String,
     pub agent_id: String,
     pub trigger: RunTrigger,
+    /// Only the root run carries the team's objective. Older runs have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission: Option<Mission>,
     pub status: RunStatus,
     /// Unix milliseconds.
     pub started_at: i64,
@@ -292,6 +302,7 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            mission: None,
             failure: None,
         }
     }

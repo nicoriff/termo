@@ -62,6 +62,8 @@
 
   // Projects: each a group of agents; agents in none go last.
   const groups = $derived(groupByProject(agentsStore.localAgents, agentsStore.localProjects));
+  const teams = $derived(agentsStore.localProjects.filter((project) => project.isolated));
+  const folders = $derived(agentsStore.localProjects.filter((project) => !project.isolated));
   const loose = $derived(groups.get("") ?? []);
   let projectMenuFor = $state<string | null>(null);
   let deletingProject = $state<string | null>(null);
@@ -578,10 +580,23 @@
     {/snippet}
 
     <div class="agents-list">
-      {#each agentsStore.localProjects as project (project.id)}
+      <div class="team-heading">
+        <span class="loose-title">{t("agents.teams.title")} · {teams.length}</span>
+        <button class="icon-button" title={t("agents.teams.new")} aria-label={t("agents.teams.new")}
+          onclick={() => uiState.openProjectDialog(null, true)}>+</button>
+      </div>
+      {#if teams.length === 0}
+        <button class="empty-link team-create" onclick={() => uiState.openProjectDialog(null, true)}>
+          {t("agents.teams.create")}
+        </button>
+      {/if}
+      {#each [...teams, ...folders] as project, index (project.id)}
         {@const members = groups.get(project.id) ?? []}
         {@const collapsed = agentsStore.collapsed.includes(project.id)}
         {@const tone = projectTone(members, agentsStore.lastRun)}
+        {#if index === teams.length}
+          <div class="loose-title">{t("agents.teams.projects")}</div>
+        {/if}
         <div class="project-group" class:drop-target={dropOn === project.id} data-drop-project={project.id}>
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div
@@ -1051,6 +1066,18 @@
     padding: 2px 12px 8px 28px;
     font-size: 11px;
     opacity: 0.5;
+  }
+
+  .team-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-right: 8px;
+  }
+
+  .team-create {
+    align-self: flex-start;
+    margin: 4px 12px 8px;
   }
 
   .loose-title {

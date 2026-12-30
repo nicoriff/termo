@@ -100,6 +100,7 @@ export interface RunLink {
 }
 
 export interface RunRecord {
+  mission?: { teamId: string; objective: string };
   id: string;
   agentId: string;
   trigger: RunTrigger;
@@ -240,6 +241,10 @@ export function moveAgent(agentId: string, projectId: string): Promise<AgentSpec
 
 export function setProjectEnabled(id: string, enabled: boolean): Promise<AgentSpec[]> {
   return invoke("project_set_enabled", { id, enabled });
+}
+
+export function startTeamMission(id: string, objective: string): Promise<RunRecord> {
+  return invoke("team_mission", { id, objective });
 }
 
 /** Starts the project's entry agent; a rehearsal only looks, all the way down. */
