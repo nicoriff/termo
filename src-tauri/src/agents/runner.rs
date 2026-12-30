@@ -234,8 +234,9 @@ impl Runner {
         }
     }
 
-    pub fn start_stage(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec) -> Result<RunRecord, String> {
-        self.start_run(hub, spec, RunTrigger::Manual, None, None, false, None, None, true)
+    pub fn start_stage(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec, console: bool) -> Result<RunRecord, String> {
+        let trigger = if console { RunTrigger::Console } else { RunTrigger::Manual };
+        self.start_run(hub, spec, trigger, None, None, false, None, None, true)
     }
 
     fn start_run(

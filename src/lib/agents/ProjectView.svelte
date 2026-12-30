@@ -25,6 +25,7 @@
   import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
   import FlowPanel from "./FlowPanel.svelte";
+  import type { Plan } from "./team-plan";
   import TeamChat from "./TeamChat.svelte";
   import MissionFlow from "./MissionFlow.svelte";
   import ProjectGraph from "./ProjectGraph.svelte";
@@ -41,10 +42,18 @@
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
   let missionId = $state("");
+  let selectedFlow = $state("");
+  let prepared = $state<Plan | undefined>();
+  let chatDraft = $state("");
+  function openFlow(id: string, plan?: Plan) {
+    selectedFlow = id;
+    prepared = plan;
+    tab = "flows";
+  }
   type Tab = "flows" | "chat" | "missions" | "overview" | "activity" | "board" | "improve" | "versions";
   const TABS: { id: Tab; label: MessageKey }[] = [
+    { id: "chat", label: "agents.teams.conversation" },
     { id: "overview", label: "agents.projects.view.tabs.overview" },
-    { id: "chat", label: "agents.teams.chat" },
     { id: "flows", label: "agents.teams.flow.title" },
     { id: "missions", label: "agents.teams.missions" },
     { id: "activity", label: "agents.projects.view.tabs.activity" },
@@ -52,7 +61,7 @@
     { id: "improve", label: "agents.projects.view.tabs.improve" },
     { id: "versions", label: "agents.projects.view.tabs.versions" },
   ];
-  let tab = $state<Tab>("overview");
+  let tab = $derived<Tab>(isTeam ? "chat" : "overview");
   let error = $state("");
 
   let stats = $state<ProjectStats | null>(null);
@@ -295,7 +304,7 @@
                   {t("agents.teams.hint", { name: entry.name })}
                 {/if}
               </span>
-              <button type="button" class="button" onclick={()=>tab="flows"}>{t("agents.teams.flow.ready")}</button>
+              <button type="button" class="button" onclick={()=>openFlow("")}>{t("agents.teams.flow.ready")}</button>
               <button class="button primary" type="submit"
                 disabled={starting || !objective.trim() || !entry || agentsStore.isRunning(entry.id)}>
                 {t("agents.teams.start")}
@@ -334,9 +343,17 @@
         {/if}
         <button class="button add" onclick={newAgent}>+ {t("agents.projects.newAgentHere")}</button>
       {:else if tab === "flows" && isTeam}
-        {#key projectId}<FlowPanel {projectId} {agents} entryId={project.entryAgentId} initialGoal={objective}/>{/key}
+        {#key projectId}<FlowPanel {projectId} {agents} entryId={project.entryAgentId} initialGoal={objective} initialPlan={prepared} initialId={selectedFlow}
+          onStarted={(id)=>{
+            if (prepared && prepared.goal === chatDraft.trim()) chatDraft = "";
+            selectedFlow = id;
+            prepared = undefined;
+          }}/>{/key}
       {:else if tab === "chat" && isTeam}
-        <TeamChat {projectId} {agents} {signature} entryId={project.entryAgentId} />
+        {#key projectId}
+          <TeamChat {projectId} {agents} {signature} entryId={project.entryAgentId} bind:draft={chatDraft}
+            {openFlow} openMission={(id) => { missionId = id; tab = "missions"; }} />
+        {/key}
       {:else if tab === "missions" && isTeam}
         <MissionFlow swarm={!!project.swarm} {projectId} {agents} {signature} bind:missionId
           reuse={(text) => { objective = text; tab = "overview"; }} />

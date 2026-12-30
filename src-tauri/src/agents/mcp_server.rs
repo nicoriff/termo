@@ -72,7 +72,7 @@ pub fn handle(mut request: tiny_http::Request, agents: &Agents, root: &Path) {
     };
     let answer = |message: &Value| match &session {
         Some(session) => Context { hub, runner, root, token: &token, session }.answer(message),
-        None => console_answer(agents, root, message),
+        None => console_answer(agents, root, &token, message),
     };
     match message {
         Value::Array(batch) => {
@@ -92,7 +92,7 @@ pub fn handle(mut request: tiny_http::Request, agents: &Agents, root: &Path) {
 }
 
 /// A message from one of the user's consoles (see console_bridge.rs).
-fn console_answer(agents: &Agents, root: &Path, message: &Value) -> Option<Value> {
+pub(super) fn console_answer(agents: &Agents, root: &Path, token: &str, message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let reply = match message.get("method").and_then(Value::as_str).unwrap_or_default() {
@@ -108,7 +108,7 @@ fn console_answer(agents: &Agents, root: &Path, message: &Value) -> Option<Value
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
             let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-            let (text, is_error) = match console_bridge::call(agents, root, name, &args) {
+            let (text, is_error) = match console_bridge::call(agents, root, token, name, &args) {
                 Ok(text) => (text, false),
                 Err(text) => (text, true),
             };

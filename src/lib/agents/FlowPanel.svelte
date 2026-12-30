@@ -9,7 +9,7 @@
   import { agentsStore } from "./agents-store.svelte";
   import { buildStages, graph, stage, strategies, suggest, type Desk, type Strategy, type Plan } from "./team-plan";
 
-  let { projectId, agents, entryId, initialGoal }: {projectId:string; agents:AgentSpec[]; entryId:string; initialGoal:string} = $props();
+  let { projectId, agents, entryId, initialGoal, initialPlan, initialId, onStarted }: {projectId:string; agents:AgentSpec[]; entryId:string; initialGoal:string;initialPlan?:Plan;initialId?:string;onStarted?:(id:string)=>void} = $props();
   const label = (key:string) => t(("agents.teams.flow."+key) as MessageKey);
   const message = (e:unknown) => ["invalid","templateName","busy","repo","stale","member","off","team","interrupted"].includes(String(e)) ? label(String(e)) : String(e);
   const members = $derived([...agents].sort((a,b)=>Number(b.id===entryId)-Number(a.id===entryId)));
@@ -92,10 +92,15 @@
         notes=desk.notes;
         draft.goal=initialGoal;
         generate();
-        if(!initialGoal && desk.flows.length)select(desk.flows[0].id);
+        if(initialPlan) reuse(initialPlan);
+        else if(initialId && desk.flows.some(f=>f.id===initialId)) select(initialId);
+        else if(!initialGoal && desk.flows.length)select(desk.flows[0].id);
         loaded=true;
       }
-      if(action==="start")select(desk.flows[0].id);
+      if(action==="start"){
+        select(desk.flows[0].id);
+        onStarted?.(desk.flows[0].id);
+      }
       if(action==="template"){templateName="";notice=label("saved")}
       if(action==="notes" || action==="schedule" || action==="assign" || action==="update")notice=label("saved");
     }catch(e){if(version===revision)error=message(e)}
@@ -184,6 +189,9 @@
     </div>
   {:else}
     <strong>{flow.plan.goal}</strong>
+    {#if flow.console}
+      <small>{t("agents.teams.fromConsole")} ? {t("agents.teams.consolePrivate")}</small>
+    {/if}
     <div class="row">
       <span>{label(flow.cancelled?"cancelled":flow.ended?"done":flow.paused?"paused":"active")}</span>
       <span>{plan.stages.filter(s=>s.state==="done").length}/{plan.stages.length} · USD {flow.spent.toFixed(4)}{plan.budget?" / "+plan.budget:""}</span>

@@ -5,7 +5,7 @@ export interface Stage {
   state?: string; run?: string; result?: string; cost?: number; attempts?: number;
 }
 export interface Plan { strategy: Strategy; stages: Stage[]; goal: string; budget: number; isolated: boolean; card: string }
-export interface Flow { id: string; plan: Plan; started: number; ended: number; paused: boolean; cancelled: boolean; spent: number; folder: string; memory: string }
+export interface Flow { console?: boolean; id: string; plan: Plan; started: number; ended: number; paused: boolean; cancelled: boolean; spent: number; folder: string; memory: string }
 export interface Desk { templates: Record<string,Plan>; flows: Flow[]; notes: string; repeat: {plan: Plan; next: number; at: string} | null }
 
 export function suggest(goal: string): Strategy {

@@ -181,7 +181,7 @@ pub fn call(agents: &Agents, name: &str, args: &Value) -> Result<String, String>
                 "permissions":bridge::autonomy_word(m.autonomy),"busy":agents.runner.is_running(&m.id)
             })).collect();
             teams.push(json!({"team":team.id,"name":team.name,"members":list,
-                "missions":eligible(&team,&members),"broadcast":members.iter().filter(|m|m.enabled).all(permitted)}));
+                "missions":eligible(&team,&members),"flows":eligible(&team,&members),"broadcast":members.iter().filter(|m|m.enabled).all(permitted)}));
         }
         return Ok(Value::Array(teams).to_string());
     }
