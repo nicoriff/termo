@@ -3,7 +3,8 @@ use super::super::team_chat;
 use super::*;
 use crate::i18n::{tr, Msg};
 
-pub(super) const STRATEGIES: [&str; 8] = [
+pub(super) const STRATEGIES: [&str; 9] = [
+    "adaptive",
     "auto",
     "orchestrator",
     "pipeline",
@@ -43,7 +44,7 @@ fn choose(requested: &str, goal: &str, write: bool) -> Result<&'static str, Stri
     Ok("orchestrator")
 }
 
-fn qa_name(name: &str) -> bool {
+pub(super) fn qa_name(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.contains("quality assurance")
         || lower.contains("control de calidad")
@@ -172,6 +173,9 @@ pub(super) fn plan(root: &Path, id: &str, v: &Value, console: bool) -> Result<Pl
         _ => return Err(INVALID.into()),
     };
     let mut strategy = choose(v["strategy"].as_str().unwrap_or("auto"), &lower, write)?;
+    if strategy == "adaptive" {
+        return adaptive::seed(v, goal, &members, &all, write, console);
+    }
     let reviewer = v["reviewer"].as_str().unwrap_or_default();
     let qa = if !reviewer.is_empty() {
         Some(

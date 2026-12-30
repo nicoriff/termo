@@ -12,7 +12,13 @@ export interface FlowSummary {
   cancelled: boolean;
   spent: number;
   budget: number;
-  steps: { agent: string; state: string; run: string }[];
+  guidance?: string[];
+  lesson?: string;
+  steps: {
+    agent: string; state: string; run: string; deps: number[];
+    task?: string; read?: boolean; phase?: string; result?: string;
+    verdict?: string; attempts?: number; retryAt?: number;
+  }[];
   result: string | null;
 }
 

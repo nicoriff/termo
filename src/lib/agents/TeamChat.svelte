@@ -7,6 +7,7 @@
   import { agentsStore } from "./agents-store.svelte";
   import { renderMarkdownLite } from "./markdown-lite";
   import { strategies, type Plan, type Strategy } from "./team-plan";
+  import LiveTeamFlow from "./LiveTeamFlow.svelte";
   import { teamTimeline, flowState, type FlowSummary } from "./team-timeline";
 
   let { projectId, agents, signature, entryId, openFlow, openMission, draft = $bindable("") }: {
@@ -19,7 +20,7 @@
     draft?: string;
   } = $props();
 
-  const label = (key: string) => t(("agents.teams.flow."+key) as MessageKey);
+  const label = (key: string) => key==="adaptive"? t("agents.teams.dynamic.adaptive") : t(("agents.teams.flow."+key) as MessageKey);
   const modes = ["question","coordinate","delegate"] as const;
   let mode = $state<typeof modes[number]>("question");
   let target = $state("");
@@ -33,13 +34,19 @@
   let strategy = $state<Strategy>("auto");
   let access = $state("read");
   let reviewer = $state("");
+  let security = $state("");
+  let maxRounds = $state(1);
+  let pauseAfterPlan = $state(false);
+  let learn = $state(false);
+  let budget = $state(0);
+  let isolated = $state(false);
   let preview = $state<{key:string; plan:Plan}>();
   const active = $derived(agents.filter(agent => agent.enabled));
   const member = (id: string) => agents.find(agent => agent.id === id);
   const recipient = $derived(target || entryId);
   const available = $derived(recipient === "*" ? active.length > 0 : member(recipient)?.enabled && !agentsStore.isRunning(recipient));
   const busy = $derived(flows.some(flow => !flow.ended));
-  const request = $derived({ objective:draft.trim(), strategy, access, reviewer });
+  const request = $derived({ objective:draft.trim(), strategy, access, reviewer, ...(strategy==="adaptive"?{security,maxRounds,pauseAfterPlan,learn,budget,isolated}:{}) });
   const key = $derived(JSON.stringify([request, agents.map(a => [a.id,a.updatedAt,a.enabled]),entryId]));
   const plan = $derived(preview?.key === key ? preview.plan : undefined);
   const canSend = $derived(mode === "question" ? available : mode === "delegate" ?
@@ -94,20 +101,21 @@
   $effect(() => { void lastId; void scrollToEnd(); });
 
   async function perform(fn: () => Promise<void>) {
-    if (sending) return;
+    if (sending) return false;
     sending = true;
     error = "";
-    try { await fn(); }
+    try { await fn(); return true; }
     catch (e) {
       const reason = String(e);
-      error = reason === "reviewer" ? t("agents.teams.reviewMissing") : reason === "access" ? t("agents.teams.accessMissing") :
+      error = reason==="reviewer" && strategy==="adaptive" ? t("agents.teams.dynamic.qaNeeds") : reason==="access" && strategy==="adaptive" ? t("agents.teams.dynamic.permissions") : reason === "reviewer" ? t("agents.teams.reviewMissing") : reason === "access" ? t("agents.teams.accessMissing") :
         ["invalid","busy","member","stale","team","off"].includes(reason) ? label(reason) : reason;
+      return false;
     } finally { sending = false; }
   }
 
-  function control(flow: string, action: string) {
+  function control(flow: string, action: string, extra: Record<string,unknown> = {}) {
     return perform(async () => {
-      await call(action, {flow});
+      await call(action, {flow,...extra});
       await refreshFlows();
     });
   }
@@ -123,6 +131,8 @@
         await call("start", {plan});
         preview = undefined;
         draft = "";
+        mode = "question";
+        access = "read";
         await refreshFlows();
       } else if (mode === "delegate") {
         const root = await startTeamMission(projectId, draft.trim());
@@ -158,16 +168,7 @@
             <span class:warning={state==="failed"}>{state === "threshold" ? t("agents.teams.threshold") : label(state)}</span>
             <small>{flow.steps.filter(s=>s.state==="done").length}/{flow.steps.length} · USD {flow.spent.toFixed(4)}</small>
           </div>
-          <div class="steps">
-            {#each flow.steps as step,i}
-              {@const live = agentsStore.lastRun[step.agent]}
-              <button data-state={step.state} title={name(step.agent)+" · "+label(step.state)}
-                onclick={() => step.run ? workspaceStore.openAgentRun(step.agent,step.run,name(step.agent)) : openFlow(flow.id)}>
-                {i+1} · {name(step.agent)}
-                <small>{step.state === "running" && live?.id===step.run && live.activity ? live.activity : label(step.state)}</small>
-              </button>
-            {/each}
-          </div>
+          <LiveTeamFlow {flow} {name} {control} {sending}/>
           {#if flow.result}<div>{@html renderMarkdownLite(flow.result)}</div>{/if}
           <div class="row">
             <button onclick={() => openFlow(flow.id)}>{t("agents.teams.showFlow")}</button>
@@ -219,6 +220,7 @@
     {#if mode==="coordinate"}
       <div class="row">
         <select aria-label={label("strategy")} bind:value={strategy} disabled={sending}>
+          <option value="adaptive">{label("adaptive")}</option>
           {#each strategies as k}<option value={k}>{label(k)}</option>{/each}
         </select>
         <select aria-label={t("agents.teams.permissions")} bind:value={access} disabled={sending}>
@@ -227,11 +229,36 @@
         </select>
         <select aria-label={label("reviewer")} bind:value={reviewer} disabled={sending}>
           <option value="">{t("agents.teams.reviewAuto")}</option>
-          {#each active as agent (agent.id)}<option value={agent.id}>{label("reviewer")} · {agent.name}</option>{/each}
+          {#each active.filter(a=>strategy!=="adaptive" || (a.id!==entryId && a.id!==security)) as agent (agent.id)}<option value={agent.id}>{label("reviewer")} · {agent.name}</option>{/each}
         </select>
       </div>
+      {#if strategy==="adaptive"}
+        <div class="row">
+          <select aria-label={t("agents.teams.dynamic.securityAgent")} bind:value={security} disabled={sending}>
+            <option value="">{t("agents.teams.dynamic.securityAgent")}</option>
+            {#each active.filter(a=>a.id!==entryId && a.id!==reviewer) as a}
+              <option value={a.id}>{t("agents.teams.dynamic.security")} / {a.name}</option>
+            {/each}
+          </select>
+          <label>{t("agents.teams.dynamic.maxFixes")}
+            <select bind:value={maxRounds} disabled={sending}>{#each [0,1,2,3] as n}<option value={n}>{n}</option>{/each}</select>
+          </label>
+          <label>{label("budget")} <input type="number" required min="0" step="0.01" bind:value={budget} disabled={sending}/></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" disabled={sending} bind:checked={pauseAfterPlan}/> {t("agents.teams.dynamic.pausePlan")}</label>
+          <label><input type="checkbox" disabled={sending} bind:checked={learn}/> {t("agents.teams.dynamic.learn")}</label>
+          <label><input type="checkbox" disabled={sending} bind:checked={isolated}/> {label("isolated")}</label>
+        </div>
+        <small>{t("agents.teams.dynamic.adaptiveInfo")} {t("agents.teams.dynamic.readLimit")}</small>
+      {/if}
       {#if plan}
         <div class="preview">
+          {#if plan.adaptive}
+            <div>{label("adaptive")} / {t("agents.teams.dynamic.planning")} · {name(plan.adaptive.lead)}</div>
+            <div>{t("agents.teams.dynamic.workers")} · {Object.entries(plan.adaptive.workers).map(([id,cap])=>name(id)+" ("+stepAccess(id,cap==="read")+")").join(", ")}</div>
+            <div>QA · {name(plan.adaptive.reviewer)}{#if plan.adaptive.security} / {t("agents.teams.dynamic.security")} · {name(plan.adaptive.security)}{/if}</div>
+          {:else}
           <div class="row">
             <span>{label(plan.strategy)} · {t("agents.teams.stepCount",{n:String(plan.stages.length)})}</span>
             <button type="button" disabled={sending} onclick={() => openFlow("",plan)}>{t("agents.teams.editPlan")}</button>
@@ -239,6 +266,7 @@
           {#each plan.stages as step,i}
             <div class="assignment"><span>{i+1} · {name(step.agent)} · {stepAccess(step.agent,step.read)}</span> {step.task}</div>
           {/each}
+          {/if}
         </div>
       {/if}
       {#if access==="team"}<small class="warning">{t("agents.teams.accessHint")}</small>{/if}
@@ -246,7 +274,7 @@
     <textarea rows="3" maxlength="8000" bind:value={draft} disabled={sending}
       placeholder={mode==="question"?t("agents.teams.ask"):t("agents.teams.newGoal")} aria-label={t("agents.teams.newGoal")}
       onkeydown={(event) => {
-        if (event.key==="Enter" && !event.shiftKey && !event.isComposing && (mode==="question" || (mode==="coordinate" && !plan))) {
+        if (event.key==="Enter" && !event.shiftKey && !event.isComposing && (mode==="question" || (mode==="coordinate" && !plan && (strategy!=="adaptive" || budget>=0)))) {
           event.preventDefault();
           void send();
         }
@@ -254,7 +282,7 @@
     <div class="actions">
       <small>{!active.length ? t("agents.teams.activate") : mode==="coordinate" ? busy ? label("busy") : t("agents.teams.planHint")
         : !canSend ? t("agents.teams.unavailable") : mode==="delegate" ? t("agents.teams.delegateHint") : t("agents.teams.chatHint")}</small>
-      <button disabled={sending || !draft.trim() || !canSend}>{mode==="question"?t("agents.teams.send"):mode==="delegate"?t("agents.teams.start"):plan?label("start"):t("agents.teams.preview")}</button>
+      <button disabled={sending || !draft.trim() || !canSend}>{mode==="question"?t("agents.teams.send"):mode==="delegate"?t("agents.teams.start"):plan?.adaptive?t("agents.teams.dynamic.launch"):plan?label("start"):t("agents.teams.preview")}</button>
     </div>
   </form>
 </div>
@@ -268,7 +296,7 @@
   .mine { margin-left:auto; background:color-mix(in srgb,var(--accent) 17%,transparent); }
   .text { white-space:pre-wrap; }
   small { opacity:.78; }
-  form { display:grid; gap:8px; min-width:0; border-top:1px solid var(--line); padding-top:10px; }
+  form { max-height:58vh; overflow:auto; display:grid; gap:8px; min-width:0; border-top:1px solid var(--line); padding-top:10px; }
   button,select,textarea { font:inherit; color:inherit; background:var(--terminal-bg,#222); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
   textarea { width:100%; box-sizing:border-box; resize:vertical; min-width:0; }
   button,select { cursor:pointer; max-width:100%; }
@@ -281,12 +309,8 @@
   button:disabled { opacity:.5; cursor:default; }
   .bubble :global(pre) { overflow:auto; }
   .flow,.preview { border:1px solid var(--line); border-radius:9px; padding:12px; display:grid; gap:10px; min-width:0; }
-  .steps { display:flex; flex-wrap:wrap; gap:6px; }
-  .steps button { text-align:left; border-left-width:3px; }
-  .steps small { display:block; max-width:180px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  [data-state=running] { border-left-color:var(--accent); }
-  [data-state=done] { border-left-color:#38ad84; }
-  [data-state=failed] { border-left-color:#e16b63; }
+  .flow { width:100%; max-width:100%; box-sizing:border-box; grid-template-columns:minmax(0,1fr); }
+  input[type=number] {color:inherit;background:var(--terminal-bg,#222);border:1px solid var(--line);font:inherit;width:72px;padding:5px}
   .warning { color:#d78a48; }
   .preview { max-height:22vh; overflow:auto; }
   .assignment { font-size:.95em; }

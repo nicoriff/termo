@@ -10,7 +10,7 @@
   import { buildStages, graph, stage, strategies, suggest, type Desk, type Strategy, type Plan } from "./team-plan";
 
   let { projectId, agents, entryId, initialGoal, initialPlan, initialId, onStarted }: {projectId:string; agents:AgentSpec[]; entryId:string; initialGoal:string;initialPlan?:Plan;initialId?:string;onStarted?:(id:string)=>void} = $props();
-  const label = (key:string) => t(("agents.teams.flow."+key) as MessageKey);
+  const label = (key:string) => key==="adaptive" ? t("agents.teams.dynamic.adaptive") : t(("agents.teams.flow."+key) as MessageKey);
   const message = (e:unknown) => ["invalid","templateName","busy","repo","stale","member","off","team","interrupted"].includes(String(e)) ? label(String(e)) : String(e);
   const members = $derived([...agents].sort((a,b)=>Number(b.id===entryId)-Number(a.id===entryId)));
   const cards = $derived(kanbanStore.boards.flatMap(b=>b.tasks.map(task=>({key:b.id+"/"+task.id,b,task}))));
@@ -87,6 +87,7 @@
     try{
       const result=await invoke<Desk>("team_flow",{request:{team:projectId,action,flow:selected,index,run:current?.run??"",...extra}});
       if(version!==revision)return;
+      if (loaded && notes === desk.notes) notes=result.notes;
       desk=result;
       if(!loaded){
         notes=desk.notes;
@@ -146,7 +147,7 @@
       <option value="">{label("new")}</option>
       {#each desk.flows as f}<option value={f.id}>{new Date(f.started).toLocaleString()} · {f.plan.goal.slice(0,60)}</option>{/each}
     </select>
-    {#if flow}<button onclick={()=>reuse(flow!.plan)}>{label("repeat")}</button>{/if}
+    {#if flow && !flow.plan.adaptive}<button onclick={()=>reuse(flow!.plan)}>{label("repeat")}</button>{/if}
     {#if desk.repeat}
       <button title={desk.repeat.plan.goal} onclick={()=>reuse(desk.repeat!.plan)}>↻ {new Date(desk.repeat.next).toLocaleString()}</button>
       <button onclick={()=>call("unschedule")}>{label("unschedule")}</button>
@@ -190,7 +191,7 @@
   {:else}
     <strong>{flow.plan.goal}</strong>
     {#if flow.console}
-      <small>{t("agents.teams.fromConsole")} ? {t("agents.teams.consolePrivate")}</small>
+      <small>{t("agents.teams.fromConsole")} / {t("agents.teams.consolePrivate")}</small>
     {/if}
     <div class="row">
       <span>{label(flow.cancelled?"cancelled":flow.ended?"done":flow.paused?"paused":"active")}</span>
@@ -212,10 +213,12 @@
         </div>
         <small>{label("limit")}</small>
       </details>
+      {#if !flow.plan.adaptive}
       <div class="row">
         <select aria-label={label("reviewer")} bind:value={reviewer}><option value="">—</option>{@render options()}</select>
         <button disabled={!reviewer} onclick={()=>call("review",{agent:reviewer,task:label("review")})}>+ {label("reviewer")}</button>
       </div>
+      {/if}
     {/if}
   {/if}
   <div class="row">
@@ -285,9 +288,11 @@
             {#if current.state==="running"}
               <button onclick={()=>call("stop")}>{label("stop")}</button>
             {:else if current.state!=="done"}
+              {#if !plan.adaptive}
               <select aria-label={label("agent")} bind:value={assigned} onchange={()=>model=""}>{@render options()}</select>
               <input placeholder={label("model")} aria-label={label("model")} bind:value={model}/>
               <button onclick={()=>call("assign",{agent:assigned,model})}>{label("assign")}</button>
+              {/if}
               {@const action=current.state==="failed"?"retry":current.state==="held"?"approve":"hold"}
               <button onclick={()=>call(action)}>{label(action)}</button>
             {/if}
@@ -296,6 +301,8 @@
         {#if current.state==="running" && agentsStore.lastRun[current.agent]?.id===current.run}
           <small>{agentsStore.lastRun[current.agent]?.activity}</small>
         {/if}
+        {#if current.verdict}<small>{t(("agents.teams.dynamic."+current.verdict) as MessageKey)}</small>{/if}
+        {#if current.retryAt && current.state==="queued"}<small>{t("agents.teams.dynamic.retrying")}</small>{/if}
         {#if current.result}
           <pre>{message(current.result)}</pre>
           <div class="row">

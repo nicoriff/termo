@@ -5,7 +5,7 @@ import { teamTimeline, flowState, type FlowSummary } from "./team-timeline";
 const flow: FlowSummary = {
   id:"f", goal:"test", strategy:"pipeline", started:2, ended:0, paused:false,
   cancelled:false, budget:1, spent:0, result:null, console:true,
-  steps:[{agent:"a",run:"r",state:"running"}],
+  steps:[{agent:"a",run:"r",state:"running",deps:[]}],
 };
 
 describe("team conversation",()=>{

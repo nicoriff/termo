@@ -1,10 +1,19 @@
 export const strategies = ["auto","orchestrator","pipeline","swarm","peers","competition","debate","council"] as const;
-export type Strategy = typeof strategies[number];
+export type Strategy = typeof strategies[number] | "adaptive";
+export interface Adaptive {
+  lead: string;
+  workers: Record<string, "read"|"edit"|"run">;
+  reviewer: string;
+  security?: string;
+  maxRounds: number;
+  pauseAfterPlan: boolean;
+  learn: boolean;
+}
 export interface Stage {
   agent: string; task: string; deps: number[]; model: string; gate: boolean; read: boolean;
-  state?: string; run?: string; result?: string; cost?: number; attempts?: number;
+  phase?: string; verdict?: string; retryAt?:number; state?: string; run?: string; result?: string; cost?: number; attempts?: number;
 }
-export interface Plan { strategy: Strategy; stages: Stage[]; goal: string; budget: number; isolated: boolean; card: string }
+export interface Plan { adaptive?: Adaptive; strategy: Strategy; stages: Stage[]; goal: string; budget: number; isolated: boolean; card: string }
 export interface Flow { console?: boolean; id: string; plan: Plan; started: number; ended: number; paused: boolean; cancelled: boolean; spent: number; folder: string; memory: string }
 export interface Desk { templates: Record<string,Plan>; flows: Flow[]; notes: string; repeat: {plan: Plan; next: number; at: string} | null }
 
@@ -44,7 +53,17 @@ export function buildStages(strategy: Strategy, agents: string[], role: (key: As
   }
   return steps;
 }
-export function graph(stages:Stage[]){
+/** Omit shortcuts in the live view when the same input is already reachable via a later stage. */
+export function visibleLinks(stages: Pick<Stage,"deps">[]): number[][] {
+  const upstream: Set<number>[] = [];
+  return stages.map(({deps}) => {
+    const indirect = new Set(deps.flatMap(d => Array.from(upstream[d] ?? [])));
+    upstream.push(new Set([...deps, ...indirect]));
+    return deps.filter(d => !indirect.has(d));
+  });
+}
+
+export function graph(stages:Pick<Stage,"deps">[]){
   const lanes:number[]=[];
   const points:{x:number;y:number}[]=[];
   for(const s of stages){

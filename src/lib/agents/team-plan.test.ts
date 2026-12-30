@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildStages, graph, strategies, suggest } from "./team-plan";
+import { buildStages, graph, strategies, suggest, visibleLinks } from "./team-plan";
 import { PROJECT_TEMPLATES } from "./project-templates";
 
 describe("team flows",()=>{
+  it("shows parallel branches and review loops without redundant paths",()=>{
+    const stages = [[],[0],[0],[1,2],[2,3],[1,2,3,4]].map(deps=>({deps}));
+    expect(visibleLinks(stages)).toEqual([[],[0],[0],[1,2],[3],[4]]);
+    expect(stages[5].deps).toEqual([1,2,3,4]);
+  });
   for(const template of PROJECT_TEMPLATES){
     it("builds acyclic flows for "+template.id,()=>{
       const ids=template.members.map((_,i)=>String(i));
