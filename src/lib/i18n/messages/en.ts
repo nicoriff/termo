@@ -2329,6 +2329,17 @@ export const en: Messages = {
       },
     },
     teams: {
+      missions: "Missions",
+      none: "No missions yet. Start one from Overview.",
+      select: "Select a mission",
+      counts: "{n} runs · {active} active",
+      reuse: "Reuse objective",
+      members: "{n} members",
+      search: "Search templates by name or purpose",
+      noMatches: "No matching templates.",
+      engines: "Engine and model per member",
+      attention: "Waiting for your answer",
+      loading: "Loading missions…",
       paused: "Paused members cannot receive requests or automatic tasks. Enable the members you need before starting the mission.",
       title: "Teams",
       projects: "Projects",
@@ -2472,6 +2483,126 @@ export const en: Messages = {
         },
       },
       templates: {
+        orchestrator: {
+          name: "Development orchestration",
+          description: "The lead consults design and QA, implements changes and explains how to verify them.",
+          agents: {
+            lead: {
+              name: "Technical lead",
+              description: "Coordinates work and edits files.",
+              task: "Review the project structure and propose an improvement.",
+              instructions: "Split the objective into design and validation. Use list_agents and ask_agent to consult available specialists. Only you can edit. If the mission requests changes, implement them after consulting the team. Report files, risks, missing input and unexecuted tests.",
+            },
+            design: {
+              name: "Design",
+              description: "Defines the scope of changes.",
+              task: "Analyze the design question.",
+              instructions: "Identify files, dependencies and a minimal implementation plan. Do not edit.",
+            },
+            qa: {
+              name: "Quality",
+              description: "Defines how to verify the outcome.",
+              task: "Analyze the validation question.",
+              instructions: "Suggest test cases with inputs and expected results. Flag likely regressions.",
+            },
+          },
+        },
+        tournament: {
+          name: "Competition",
+          description: "Two independent proposals. A judge compares evidence, cost and risks.",
+          agents: {
+            judge: {
+              name: "Judge",
+              description: "Compares solutions.",
+              task: "Choose an improvement to simplify the project.",
+              instructions: "Define acceptance criteria first. Use list_agents and ask_agent to send the same goal and criteria to both candidates without disclosing other responses. Compare correctness, cost and risks with evidence. If answers are missing, report an incomplete competition. Otherwise choose and justify a winner.",
+            },
+            minimal: {
+              name: "Minimal solution",
+              description: "Prioritizes simplicity.",
+              task: "Solve the incoming problem.",
+              instructions: "Propose the smallest solution meeting the criteria. Explain assumptions, cost and validation.",
+            },
+            scalable: {
+              name: "Scalable solution",
+              description: "Prioritizes growth and performance.",
+              task: "Solve the incoming problem.",
+              instructions: "Design for growth. Explain tradeoffs, costs and tests.",
+            },
+          },
+        },
+        peers: {
+          name: "Peer to peer",
+          description: "Two specialists can consult each other in either direction and share notes.",
+          agents: {
+            product: {
+              name: "Product",
+              description: "Defines acceptance criteria.",
+              task: "Suggest a usability improvement.",
+              instructions: "When initiating a mission, use list_agents and ask_agent for a technical assessment. If consulted, answer directly. Define impact and acceptance criteria. Save useful agreements on the board without sensitive data.",
+            },
+            engineering: {
+              name: "Engineering",
+              description: "Assesses technical feasibility.",
+              task: "Evaluate the feasibility of the request.",
+              instructions: "When initiating a mission, use list_agents and ask_agent to validate impact with product. If consulted, answer directly. Explain constraints, alternatives and effort.",
+            },
+          },
+        },
+        debate: {
+          name: "Debate",
+          description: "A proposal goes through critique and final arbitration in one round.",
+          agents: {
+            proposal: {
+              name: "Proposer",
+              description: "Argues for a solution.",
+              task: "Suggest an architectural improvement.",
+              instructions: "Pass on the original objective, a concrete proposal, assumptions and evidence.",
+            },
+            challenge: {
+              name: "Challenger",
+              description: "Looks for counterexamples.",
+              task: "Evaluate the preceding proposal.",
+              instructions: "Include the objective and a faithful proposal summary. Add verifiable objections, evidence and potential fixes.",
+            },
+            arbiter: {
+              name: "Arbiter",
+              description: "Resolves disagreements.",
+              task: "Compare the proposal and objections.",
+              instructions: "Justify which criticisms you accept. Deliver a revised solution and open questions.",
+            },
+          },
+        },
+        swarm: {
+          name: "Analysis swarm",
+          description: "One plan triggers three independent fixed-scope reviews. Each member returns a report.",
+          agents: {
+            plan: {
+              name: "Planning",
+              description: "Divides the analysis.",
+              task: "Review project quality.",
+              instructions: "Provide a short plan with the original goal, relevant files and three distinct review areas covering logic, data and tests. All three will receive the whole plan.",
+            },
+            logic: {
+              name: "Logic",
+              description: "Reviews its part of the plan.",
+              task: "Analyze the incoming plan.",
+              instructions: "Review only control flow and edge cases. Report findings, files and evidence.",
+            },
+            data: {
+              name: "Data",
+              description: "Reviews its part of the plan.",
+              task: "Analyze the incoming plan.",
+              instructions: "Review only persistence and data consistency. Report findings, files and evidence.",
+            },
+            tests: {
+              name: "Tests",
+              description: "Reviews its part of the plan.",
+              task: "Analyze the incoming plan.",
+              instructions: "Review only coverage and missing tests. Report findings, files and evidence.",
+            },
+          },
+        },
         council: {
           name: "Technical council",
           description: "Two specialists assess each mission independently. A moderator combines their findings without editing files.",

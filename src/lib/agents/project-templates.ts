@@ -25,6 +25,56 @@ export interface ProjectTemplate {
 
 export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
+    id: "orchestrator",
+    icon: "🧠",
+    entry: "lead",
+    members: [
+      { key: "lead", icon: "🧭", autonomy: "edit", contacts: ["design", "qa"] },
+      { key: "design", icon: "📐", autonomy: "read" },
+      { key: "qa", icon: "🧪", autonomy: "read" },
+    ],
+  },
+  {
+    id: "tournament",
+    icon: "🏆",
+    entry: "judge",
+    members: [
+      { key: "judge", icon: "⚖️", autonomy: "read", contacts: ["minimal", "scalable"] },
+      { key: "minimal", icon: "🪶", autonomy: "read" },
+      { key: "scalable", icon: "🧱", autonomy: "read" },
+    ],
+  },
+  {
+    id: "peers",
+    icon: "🤝",
+    entry: "product",
+    members: [
+      { key: "product", icon: "🎯", autonomy: "read", contacts: ["engineering"], board: true },
+      { key: "engineering", icon: "⚙️", autonomy: "read", contacts: ["product"], board: true },
+    ],
+  },
+  {
+    id: "debate",
+    icon: "💬",
+    entry: "proposal",
+    members: [
+      { key: "proposal", icon: "💡", autonomy: "read" },
+      { key: "challenge", icon: "🔎", autonomy: "read", after: { key: "proposal", on: "success" } },
+      { key: "arbiter", icon: "⚖️", autonomy: "read", after: { key: "challenge", on: "success" } },
+    ],
+  },
+  {
+    id: "swarm",
+    icon: "🐝",
+    entry: "plan",
+    members: [
+      { key: "plan", icon: "🗺️", autonomy: "read" },
+      { key: "logic", icon: "🧩", autonomy: "read", after: { key: "plan", on: "success" } },
+      { key: "data", icon: "🗃️", autonomy: "read", after: { key: "plan", on: "success" } },
+      { key: "tests", icon: "🧪", autonomy: "read", after: { key: "plan", on: "success" } },
+    ],
+  },
+  {
     id: "council",
     icon: "🏛️",
     entry: "moderator",

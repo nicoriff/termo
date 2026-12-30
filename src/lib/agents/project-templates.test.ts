@@ -35,6 +35,25 @@ describe("project templates", () => {
     expect(agents.every((agent) => agent.autonomy === "read" && !agent.triggers.after)).toBe(true);
   });
 
+  it("keeps candidates isolated, peers reciprocal and handoffs explicit", () => {
+    const build = (id: string) => buildFromTemplate(
+      PROJECT_TEMPLATES.find((item) => item.id === id)!, (key) => key, "", () => crypto.randomUUID(),
+    ).agents;
+    const [judge, a, b] = build("tournament");
+    expect(judge.collaboration.contacts).toEqual([a.id, b.id]);
+    expect([a, b].every((agent) => !agent.collaboration.board && !agent.collaboration.contacts.length)).toBe(true);
+    const [left, right] = build("peers");
+    expect(left.collaboration.contacts).toEqual([right.id]);
+    expect(right.collaboration.contacts).toEqual([left.id]);
+    const [plan, ...workers] = build("swarm");
+    expect(workers).toHaveLength(3);
+    expect(workers.every((agent) => agent.triggers.after?.agentId === plan.id)).toBe(true);
+    const [proposal, critic, arbiter] = build("debate");
+    expect(critic.triggers.after?.agentId).toBe(proposal.id);
+    expect(arbiter.triggers.after?.agentId).toBe(critic.id);
+    expect(build("orchestrator").map((agent) => agent.autonomy)).toEqual(["edit", "read", "read"]);
+  });
+
   it("wire their agents to each other and arrive paused", () => {
     let n = 0;
     for (const template of PROJECT_TEMPLATES) {

@@ -2328,6 +2328,17 @@ export const es = {
       },
     },
     teams: {
+      missions: "Misiones",
+      none: "Todavía no hay misiones. Iniciá una desde la vista general.",
+      select: "Elegí una misión",
+      counts: "{n} ejecuciones · {active} en curso",
+      reuse: "Reutilizar objetivo",
+      members: "{n} integrantes",
+      search: "Buscar plantillas por nombre o función",
+      noMatches: "No hay plantillas que coincidan.",
+      engines: "Motor y modelo por integrante",
+      attention: "Esperando tu respuesta",
+      loading: "Cargando misiones…",
       paused: "Los miembros pausados no recibirán consultas ni tareas automáticas. Activá los que deban participar antes de iniciar la misión.",
       title: "Equipos",
       projects: "Proyectos",
@@ -2471,6 +2482,126 @@ export const es = {
         },
       },
       templates: {
+        orchestrator: {
+          name: "Orquestación de desarrollo",
+          description: "El líder consulta a diseño y QA, implementa los cambios y explica cómo verificarlos.",
+          agents: {
+            lead: {
+              name: "Líder técnico",
+              description: "Coordina el trabajo y edita archivos.",
+              task: "Revisá la estructura del proyecto y proponé una mejora.",
+              instructions: "Dividí el objetivo en diseño y validación. Usá list_agents y ask_agent para consultar a los especialistas disponibles. Solo vos podés editar. Si la misión pide cambios, implementalos después de consultar al equipo. Detallá archivos, riesgos, consultas pendientes y pruebas sin ejecutar.",
+            },
+            design: {
+              name: "Diseño",
+              description: "Delimita los cambios necesarios.",
+              task: "Analizá la consulta de diseño.",
+              instructions: "Identificá archivos, dependencias y una estrategia de implementación mínima. No edites.",
+            },
+            qa: {
+              name: "Calidad",
+              description: "Define cómo comprobar el resultado.",
+              task: "Analizá la consulta de validación.",
+              instructions: "Proponé casos de prueba con entradas y resultados esperados. Indicá regresiones probables.",
+            },
+          },
+        },
+        tournament: {
+          name: "Competitivo",
+          description: "Dos propuestas independientes. Un juez compara evidencia, costo y riesgos.",
+          agents: {
+            judge: {
+              name: "Juez",
+              description: "Compara soluciones.",
+              task: "Elegí una mejora para simplificar el proyecto.",
+              instructions: "Fijá criterios de aceptación antes de consultar. Usá list_agents y ask_agent para enviar el mismo objetivo y criterios a ambos candidatos sin revelar otras respuestas. Compará corrección, costo y riesgos con evidencia. Si faltan respuestas, indicá que la competencia está incompleta. En otro caso, elegí una propuesta y justificá la decisión.",
+            },
+            minimal: {
+              name: "Solución mínima",
+              description: "Prioriza simplicidad.",
+              task: "Resolvé el problema recibido.",
+              instructions: "Proponé la solución más pequeña que cumpla los criterios. Detallá supuestos, costo y validación.",
+            },
+            scalable: {
+              name: "Solución escalable",
+              description: "Prioriza evolución y rendimiento.",
+              task: "Resolvé el problema recibido.",
+              instructions: "Diseñá una solución que soporte crecimiento. Explicá las concesiones, costos y pruebas.",
+            },
+          },
+        },
+        peers: {
+          name: "Entre pares",
+          description: "Dos especialistas pueden consultarse en ambas direcciones y compartir notas.",
+          agents: {
+            product: {
+              name: "Producto",
+              description: "Define criterios de aceptación.",
+              task: "Proponé una mejora de usabilidad.",
+              instructions: "Si iniciás la misión, usá list_agents y ask_agent para pedir una evaluación técnica. Si recibís una consulta, respondé directamente. Definí impacto y criterios de aceptación. Guardá acuerdos útiles en la pizarra sin datos sensibles.",
+            },
+            engineering: {
+              name: "Ingeniería",
+              description: "Evalúa la viabilidad técnica.",
+              task: "Evaluá la viabilidad del pedido.",
+              instructions: "Si iniciás la misión, usá list_agents y ask_agent para validar el impacto con producto. Si recibís una consulta, respondé directamente. Explicá restricciones, alternativas y esfuerzo.",
+            },
+          },
+        },
+        debate: {
+          name: "Debate",
+          description: "Una propuesta pasa por una crítica y un arbitraje final en una ronda.",
+          agents: {
+            proposal: {
+              name: "Proponente",
+              description: "Defiende una solución.",
+              task: "Proponé una mejora de arquitectura.",
+              instructions: "Entregá el objetivo original, una propuesta concreta, supuestos y evidencia para la siguiente etapa.",
+            },
+            challenge: {
+              name: "Contraparte",
+              description: "Busca contraejemplos.",
+              task: "Evaluá la propuesta anterior.",
+              instructions: "Incluí el objetivo y un resumen fiel de la propuesta. Agregá objeciones verificables, evidencia y posibles correcciones.",
+            },
+            arbiter: {
+              name: "Árbitro",
+              description: "Resuelve desacuerdos.",
+              task: "Contrastá la propuesta y las objeciones.",
+              instructions: "Justificá qué críticas aceptás. Entregá una solución revisada y las dudas pendientes.",
+            },
+          },
+        },
+        swarm: {
+          name: "Swarm de análisis",
+          description: "Un plan activa tres revisiones independientes de alcance fijo. Cada miembro entrega su informe.",
+          agents: {
+            plan: {
+              name: "Planificación",
+              description: "Distribuye el análisis.",
+              task: "Revisá la calidad del proyecto.",
+              instructions: "Prepará un plan breve con el objetivo original, archivos relevantes y tres áreas separadas de revisión: lógica, datos y pruebas. Las tres recibirán este plan completo.",
+            },
+            logic: {
+              name: "Lógica",
+              description: "Revisa su área del plan.",
+              task: "Analizá el plan recibido.",
+              instructions: "Revisá exclusivamente el flujo de control y los casos límite. Informá hallazgos, archivos y evidencia.",
+            },
+            data: {
+              name: "Datos",
+              description: "Revisa su área del plan.",
+              task: "Analizá el plan recibido.",
+              instructions: "Revisá exclusivamente la persistencia y coherencia de datos. Informá hallazgos, archivos y evidencia.",
+            },
+            tests: {
+              name: "Pruebas",
+              description: "Revisa su área del plan.",
+              task: "Analizá el plan recibido.",
+              instructions: "Revisá exclusivamente la cobertura y las pruebas faltantes. Informá hallazgos, archivos y evidencia.",
+            },
+          },
+        },
         council: {
           name: "Consejo técnico",
           description: "Dos especialistas analizan la misión por separado. El coordinador reúne sus conclusiones sin modificar archivos.",

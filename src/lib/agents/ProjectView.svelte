@@ -24,6 +24,7 @@
   import { aiEngine } from "./ai-engine.svelte";
   import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
+  import MissionFlow from "./MissionFlow.svelte";
   import ProjectGraph from "./ProjectGraph.svelte";
 
   let { projectId }: { projectId: string } = $props();
@@ -37,9 +38,11 @@
   const anyRunning = $derived(agents.some((agent) => agentsStore.isRunning(agent.id)));
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
-  type Tab = "overview" | "activity" | "board" | "improve" | "versions";
+  let missionId = $state("");
+  type Tab = "missions" | "overview" | "activity" | "board" | "improve" | "versions";
   const TABS: { id: Tab; label: MessageKey }[] = [
     { id: "overview", label: "agents.projects.view.tabs.overview" },
+    { id: "missions", label: "agents.teams.missions" },
     { id: "activity", label: "agents.projects.view.tabs.activity" },
     { id: "board", label: "agents.projects.view.tabs.board" },
     { id: "improve", label: "agents.projects.view.tabs.improve" },
@@ -58,7 +61,7 @@
   // saves of them: reloaded on either.
   const signature = $derived(
     JSON.stringify([
-      agents.map((agent) => [agent.id, agent.updatedAt, agentsStore.lastRun[agent.id]?.status ?? ""]),
+      agents.map((agent) => [agent.id, agent.updatedAt, agentsStore.lastRun[agent.id]?.id, agentsStore.lastRun[agent.id]?.status ?? ""]),
       project?.updatedAt,
     ]),
   );
@@ -136,11 +139,11 @@
   async function launchMission() {
     if (!isTeam || !entry || !objective.trim() || starting || agentsStore.isRunning(entry.id)) return;
     starting = true;
-    const name = entry.name;
     await act(async () => {
       const started = await startTeamMission(projectId, objective.trim());
       objective = "";
-      workspaceStore.openAgentRun(started.agentId, started.id, name);
+      missionId = started.id;
+      tab = "missions";
     });
     starting = false;
   }
@@ -258,7 +261,7 @@
     {#if error}<p class="error">{error}</p>{/if}
 
     <nav class="tabs">
-      {#each TABS as item (item.id)}
+      {#each TABS.filter((item) => isTeam || item.id !== "missions") as item (item.id)}
         <button class="tab" class:current={tab === item.id} onclick={() => (tab = item.id)}>{t(item.label)}</button>
       {/each}
     </nav>
@@ -325,6 +328,9 @@
           </div>
         {/if}
         <button class="button add" onclick={newAgent}>+ {t("agents.projects.newAgentHere")}</button>
+      {:else if tab === "missions" && isTeam}
+        <MissionFlow {projectId} {agents} {signature} bind:missionId
+          reuse={(text) => { objective = text; tab = "overview"; }} />
       {:else if tab === "activity"}
         {#each runs as item (item.id)}
           {@const agent = nameOf(item.agentId)}
@@ -480,6 +486,8 @@
   }
 
   .tabs {
+    overflow-x: auto;
+    flex-shrink: 0;
     display: flex;
     gap: 2px;
     padding: 0 12px;
