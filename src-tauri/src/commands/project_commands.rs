@@ -81,6 +81,11 @@ pub fn swarm_tasks(app: tauri::AppHandle, agent_id: String, run_id: String) -> R
 }
 
 #[tauri::command]
+pub async fn team_flow(app: tauri::AppHandle, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    dispatch(app, "team_flow", request).await
+}
+
+#[tauri::command]
 pub async fn team_chat(app: tauri::AppHandle, request: serde_json::Value) -> Result<serde_json::Value, String> {
     dispatch(app, "team_chat", request).await
 }

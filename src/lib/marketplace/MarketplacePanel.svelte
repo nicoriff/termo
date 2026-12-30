@@ -3,6 +3,7 @@
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
+  import { appConfigStore } from "$lib/core/app-config.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import type { CatalogItem, ComponentClass, SourceId } from "$lib/core/marketplace-client";
   import { openPreferencesWindow } from "$lib/core/window-client";
@@ -183,6 +184,9 @@
       {#if fetching}<span class="spinner" role="status" aria-label={t("marketplace.loading")}></span>{/if}
     </h1>
     <div class="mp-actions">
+      {#if appConfigStore.aiModeEnabled}
+        <button onclick={()=>{close();uiState.openProjectDialog(null,true)}}>{t("agents.teams.flow.templates")}</button>
+      {/if}
       <button onclick={() => void catalogStore.load(true)} disabled={catalogStore.loading}>
         {catalogStore.loading ? t("marketplace.loading") : t("marketplace.refresh")}
       </button>

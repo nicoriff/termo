@@ -215,6 +215,7 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
             let ProjectDelete { id, delete_agents } = args(value)?;
             reply(project_delete(agents, &id, delete_agents)?)
         }
+        "team_flow" => super::flow::command(&agents.hub, &agents.runner, value),
         "team_chat" => {
             let request: super::team_chat::Request = args(value)?;
             reply(super::team_chat::send(agents, request, false)?)

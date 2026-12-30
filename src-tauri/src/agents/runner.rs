@@ -209,7 +209,7 @@ impl Runner {
             super::console_bridge::admit()?;
         }
         let metered = console.is_some();
-        let result = self.start_run(hub, spec, trigger, context, link, rehearsal, None, None);
+        let result = self.start_run(hub, spec, trigger, context, link, rehearsal, None, None, false);
         if metered && result.is_err() {
             super::console_bridge::refund();
         }
@@ -218,12 +218,24 @@ impl Runner {
 
     pub fn start_mission(self: &Arc<Self>, hub: &Hub, entry: &AgentSpec, from_console: bool) -> Result<RunRecord, String> {
         let mission = store::Mission { from_console, team_id: entry.project_id.clone(), objective: entry.task.clone() };
-        self.start_run(hub, entry, RunTrigger::Manual, None, None, false, Some(mission), None)
+        self.start_run(hub, entry, RunTrigger::Manual, None, None, false, Some(mission), None, false)
     }
 
     pub fn start_chat(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec, chat: store::TeamChat, console: bool) -> Result<RunRecord, String> {
         let trigger = if console { RunTrigger::Console } else { RunTrigger::Manual };
-        self.start_run(hub, spec, trigger, None, None, false, None, Some(chat))
+        self.start_run(hub, spec, trigger, None, None, false, None, Some(chat), false)
+    }
+
+    pub fn stop_stage(&self, agent: &str, id: &str) {
+        if let Some(run) = self.active.lock().unwrap().get(agent) {
+            if run.record.lock().unwrap().id == id {
+                run.stop.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn start_stage(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec) -> Result<RunRecord, String> {
+        self.start_run(hub, spec, RunTrigger::Manual, None, None, false, None, None, true)
     }
 
     fn start_run(
@@ -236,6 +248,7 @@ impl Runner {
         rehearsal: bool,
         mission: Option<store::Mission>,
         chat: Option<store::TeamChat>,
+        managed: bool,
     ) -> Result<RunRecord, String> {
         // Every way a run starts comes through here: none while Modo IA is off.
         if !crate::ai_mode::enabled() {
@@ -654,7 +667,7 @@ impl Runner {
         super::local_slots::give_back(&agent_id);
             log.hub.emit("agent-run", &finished);
             // The agents that come after this one.
-            team::on_finished(&log.root, &finished, &agent_name);
+            if !managed { team::on_finished(&log.root, &finished, &agent_name); }
         });
 
         Ok(record)

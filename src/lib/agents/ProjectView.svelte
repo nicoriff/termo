@@ -24,6 +24,7 @@
   import { aiEngine } from "./ai-engine.svelte";
   import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
+  import FlowPanel from "./FlowPanel.svelte";
   import TeamChat from "./TeamChat.svelte";
   import MissionFlow from "./MissionFlow.svelte";
   import ProjectGraph from "./ProjectGraph.svelte";
@@ -40,10 +41,11 @@
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
   let missionId = $state("");
-  type Tab = "chat" | "missions" | "overview" | "activity" | "board" | "improve" | "versions";
+  type Tab = "flows" | "chat" | "missions" | "overview" | "activity" | "board" | "improve" | "versions";
   const TABS: { id: Tab; label: MessageKey }[] = [
     { id: "overview", label: "agents.projects.view.tabs.overview" },
     { id: "chat", label: "agents.teams.chat" },
+    { id: "flows", label: "agents.teams.flow.title" },
     { id: "missions", label: "agents.teams.missions" },
     { id: "activity", label: "agents.projects.view.tabs.activity" },
     { id: "board", label: "agents.projects.view.tabs.board" },
@@ -263,7 +265,7 @@
     {#if error}<p class="error">{error}</p>{/if}
 
     <nav class="tabs">
-      {#each TABS.filter((item) => isTeam || (item.id !== "missions" && item.id !== "chat")) as item (item.id)}
+      {#each TABS.filter((item) => isTeam || (item.id !== "flows" && item.id !== "missions" && item.id !== "chat")) as item (item.id)}
         <button class="tab" class:current={tab === item.id} onclick={() => (tab = item.id)}>{t(item.label)}</button>
       {/each}
     </nav>
@@ -293,6 +295,7 @@
                   {t("agents.teams.hint", { name: entry.name })}
                 {/if}
               </span>
+              <button type="button" class="button" onclick={()=>tab="flows"}>{t("agents.teams.flow.ready")}</button>
               <button class="button primary" type="submit"
                 disabled={starting || !objective.trim() || !entry || agentsStore.isRunning(entry.id)}>
                 {t("agents.teams.start")}
@@ -330,6 +333,8 @@
           </div>
         {/if}
         <button class="button add" onclick={newAgent}>+ {t("agents.projects.newAgentHere")}</button>
+      {:else if tab === "flows" && isTeam}
+        {#key projectId}<FlowPanel {projectId} {agents} entryId={project.entryAgentId} initialGoal={objective}/>{/key}
       {:else if tab === "chat" && isTeam}
         <TeamChat {projectId} {agents} {signature} entryId={project.entryAgentId} />
       {:else if tab === "missions" && isTeam}

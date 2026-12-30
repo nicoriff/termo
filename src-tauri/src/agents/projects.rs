@@ -67,7 +67,7 @@ fn project_dir(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
     Ok(projects_dir(root).join(id))
 }
 
-fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
+pub(super) fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, text)?;
     fs::rename(&tmp, path)?;
