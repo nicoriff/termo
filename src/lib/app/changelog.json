@@ -1,14 +1,30 @@
 [
   {
     "version": "0.38.0",
-    "date": "2026-12-27",
+    "date": "2026-12-31",
     "es": [
+      "**Equipos de agentes**: agentes que trabajan juntos, cada uno con su rol, su motor y sus permisos. Tienen su propia pestaña en el panel lateral (`Alt+Shift+T`, `⌘⌥T` en macOS). Podés empezar con una plantilla, dejar que la IA arme el equipo o armarlo vos.",
+      "**Hablar con un equipo**: en Conversación le preguntás a uno o a todos, le delegás un objetivo al líder o dejás que Termo coordine el trabajo. El diagrama muestra en vivo quién está trabajando, qué está haciendo y quién espera una respuesta tuya.",
+      "**Flujos**: pasos que se pueden editar, guardar como plantilla, pausar y programar todos los días. Hay orquestación, pipeline, competencia, debate y otras estrategias, y una con IA que planifica, revisa y pide correcciones.",
+      "**Equipos desde las consolas**: compartís un equipo una sola vez, en su configuración, y los agentes de tus consolas pueden consultarlo o darle trabajo.",
+      "**Antigravity CLI**: el nuevo agente de Google funciona en todo Termo: consolas, estados y avisos, uso del plan, AI Companion, Agent Harness, extensiones, orquestación, equipos y tableros kanban. Gemini CLI sigue disponible como heredado, y sus agentes se pueden pasar a Antigravity.",
+      "**Permiso para una carpeta**: un agente puede pedirte leer una carpeta de afuera de la suya solo por esa corrida, y vos decidís.",
+      "**Respuestas con formato**: los resultados de los agentes, los equipos y las tareas kanban se ven con sus títulos, tablas y código.",
+      "**Paleta de comandos, atajos y menú**: ahora llegan también a las secciones más nuevas. Planes es la primera vista del AI Companion.",
       "**Panel lateral con pestañas**: las secciones (archivos, Git, agentes y las demás) ahora son pestañas en lugar de un acordeón. Se cambia de una a otra con un clic, con la rueda del mouse o con las flechas, y se cierran con la × o con el botón del medio.",
       "**Grupos en el panel lateral**: al arrastrar una sección se ve dónde va a quedar. También se puede organizar sin arrastrar, desde el botón ⋯ o con clic derecho en la pestaña, y un doble clic maximiza su grupo.",
       "**Los botones de la barra de paneles** ahora siempre muestran su sección. Para ocultar el panel está el botón Ocultar panel lateral, arriba a la derecha.",
       "**Windows 10**: si Termo se cerraba de golpe mientras abría una consola, podía quedar un proceso de Windows usando un núcleo entero de la CPU. Ya no pasa."
     ],
     "en": [
+      "**Agent teams**: agents that work together, each with its role, engine and permissions. They have their own tab in the side panel (`Alt+Shift+T`, `⌘⌥T` on macOS). Start from a template, let AI build the team or build it yourself.",
+      "**Talk to a team**: in Conversation, ask one member or all of them, delegate a goal to the lead, or let Termo coordinate the work. The diagram shows live who is working, what they're doing and who is waiting for your answer.",
+      "**Flows**: steps you can edit, save as a template, pause and schedule every day. There's orchestration, pipeline, competition, debate and other strategies, plus one with AI that plans, reviews and asks for corrections.",
+      "**Teams from your consoles**: share a team once, in its settings, and the agents in your consoles can ask it things or give it work.",
+      "**Antigravity CLI**: Google's new agent works across Termo: consoles, states and notices, plan usage, AI Companion, Agent Harness, extensions, orchestration, teams and kanban boards. Gemini CLI is still there as legacy, and its agents can be moved to Antigravity.",
+      "**Permission for one folder**: an agent can ask you to read a folder outside its own for that run only, and you decide.",
+      "**Formatted answers**: the results of agents, teams and kanban tasks show their headings, tables and code.",
+      "**Command palette, shortcuts and menu**: they now reach the newest sections too. Plans is the AI Companion's first view.",
       "**Side panel with tabs**: the sections (files, Git, agents and the rest) are now tabs instead of an accordion. Switch between them with a click, the mouse wheel or the arrow keys, and close them with the × or a middle click.",
       "**Groups in the side panel**: dragging a section previews where it will land. You can also organize them without dragging, from the ⋯ button or by right-clicking the tab, and a double click maximizes its group.",
       "**The panels bar's buttons** now always show their section. To hide the panel, use the Hide side panel button at the top right.",
