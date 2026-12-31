@@ -1,8 +1,9 @@
 import type { AgentEngine } from "$lib/core/agents-client";
+import { listedTools } from "$lib/ai-mode/pattern-table";
 import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
 
 /** Every engine that can answer, the order they're offered in. */
-const ENGINES: AgentEngine[] = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
+const ENGINES: AgentEngine[] = ["claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"];
 
 /** The ones whose CLI holds the model to the shape asked for. The others get
  * it in the prompt, and Termo checks what comes back (see agents/draft.rs). */
@@ -30,7 +31,7 @@ class AiEngine {
   /** The engines installed here; all of them until the first check answers. */
   get installed(): AgentEngine[] {
     const clis = newTabOptions.agentClis;
-    return ENGINES.filter((engine) => clis?.[engine] !== false);
+    return listedTools(clis).filter((engine) => clis?.[engine] !== false);
   }
 
   /** Null when no agent CLI is installed at all. */

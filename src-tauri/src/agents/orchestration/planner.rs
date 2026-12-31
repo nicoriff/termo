@@ -28,8 +28,16 @@ const TIMEOUT: Duration = Duration::from_secs(600);
 /// Room over the estimate, so a plan that goes a little over isn't stopped.
 const BUDGET_MARGIN: f64 = 1.3;
 
-pub const ENGINES: [Engine; 6] =
-    [Engine::Claude, Engine::Codex, Engine::Gemini, Engine::Copilot, Engine::Grok, Engine::OpenCode];
+/// Gemini CLI last: Antigravity CLI replaced it.
+pub const ENGINES: [Engine; 7] = [
+    Engine::Claude,
+    Engine::Codex,
+    Engine::Antigravity,
+    Engine::Copilot,
+    Engine::Grok,
+    Engine::OpenCode,
+    Engine::Gemini,
+];
 
 pub fn engine_name(engine: Engine) -> &'static str {
     match engine {
@@ -39,6 +47,7 @@ pub fn engine_name(engine: Engine) -> &'static str {
         Engine::Copilot => "copilot",
         Engine::Grok => "grok",
         Engine::OpenCode => "opencode",
+        Engine::Antigravity => "antigravity",
     }
 }
 
@@ -71,6 +80,7 @@ pub fn describe_catalog(catalog: &Catalog) -> String {
             Engine::Claude => "Claude Code (Anthropic)",
             Engine::Codex => "Codex CLI (OpenAI)",
             Engine::Gemini => "Gemini CLI (Google)",
+            Engine::Antigravity => "Antigravity CLI (Google; Gemini and Claude models)",
             Engine::Copilot => "GitHub Copilot CLI (billed per request, no token price)",
             Engine::Grok => "Grok (xAI)",
             Engine::OpenCode => "OpenCode (any provider; ollama/* models run on this computer: free, but slow, and one at a time, so only for short, simple tasks)",
@@ -99,7 +109,7 @@ fn agent_schema() -> serde_json::Value {
             "name": { "type": "string" },
             "icon": { "type": "string" },
             "specialty": { "type": "string" },
-            "engine": { "type": "string", "enum": ["claude", "codex", "gemini", "copilot", "grok", "opencode"] },
+            "engine": { "type": "string", "enum": ["claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"] },
             "model": { "type": "string" },
             "whyModel": { "type": "string" },
             "autonomy": { "type": "string", "enum": ["read", "edit", "run"] },
@@ -608,6 +618,7 @@ mod tests {
         crate::ai_mode::set_enabled_for_tests(true);
         let engine = match std::env::var("TERMO_LIVE_ENGINE").as_deref() {
             Ok("gemini") => Engine::Gemini,
+            Ok("antigravity") => Engine::Antigravity,
             Ok("copilot") => Engine::Copilot,
             Ok("grok") => Engine::Grok,
             _ => Engine::Codex,

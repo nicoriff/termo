@@ -21,6 +21,7 @@
     if (!nudge) return;
     companionNudges.markSeen(nudge);
     companionStore.picked = null;
+    companionStore.view = "session";
     uiState.openCompanion();
   }
 </script>

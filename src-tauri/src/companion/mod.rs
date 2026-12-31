@@ -145,7 +145,8 @@ pub struct ServerUse {
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionUsage {
-    /// "claude", "codex", "gemini", "copilot" or "grok".
+    /// "claude", "codex", "gemini", "copilot", "grok" or
+    /// "antigravity".
     pub tool: String,
     pub session_id: String,
     pub cwd: Option<String>,

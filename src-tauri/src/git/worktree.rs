@@ -496,6 +496,24 @@ pub fn carry_gemini_trust(main: &Path, folder: &Path) {
     }
 }
 
+/// The same for Antigravity CLI, whose trusted folders are a list in
+/// `~/.gemini/antigravity-cli/settings.json`.
+pub fn carry_antigravity_trust(main: &Path, folder: &Path) {
+    let Some(home) = crate::agents::console_bridge::home() else { return };
+    let file = home.join(".gemini").join("antigravity-cli").join("settings.json");
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    let Ok(mut config) = serde_json::from_str::<Value>(&text) else { return };
+    let Some(list) = config.get_mut("trustedWorkspaces").and_then(Value::as_array_mut) else { return };
+    let has = |list: &[Value], path: &Path| list.iter().filter_map(Value::as_str).any(|other| same_path(Path::new(other), path));
+    if !has(list, main) || has(list, folder) {
+        return;
+    }
+    list.push(Value::String(folder.to_string_lossy().into_owned()));
+    if let Ok(next) = serde_json::to_string_pretty(&config) {
+        let _ = crate::agents::console_bridge::replace_file(&file, &next);
+    }
+}
+
 // ---- Where one stands
 
 #[derive(Serialize, Clone, Debug, Default)]

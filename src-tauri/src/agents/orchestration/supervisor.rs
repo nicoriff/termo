@@ -81,7 +81,7 @@ pub fn schema() -> serde_json::Value {
                         },
                         "task": { "type": "string" },
                         "agent": { "type": "string" },
-                        "engine": { "type": "string", "enum": ["", "claude", "codex", "gemini", "copilot", "grok", "opencode"] },
+                        "engine": { "type": "string", "enum": ["", "claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"] },
                         "model": { "type": "string" },
                         "newAgent": strategy_plan["agents"]["items"].clone(),
                         "newTask": strategy_plan["tasks"]["items"].clone()

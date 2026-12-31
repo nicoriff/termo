@@ -5,7 +5,7 @@
   import { showWhatsNewOnce } from "$lib/app/whats-new";
   import {
     getAgentHooksStatus,
-    installAgentHooks,
+    connectAgent,
     uninstallAgentHooks,
     type AgentHooksStatus,
   } from "$lib/core/agent-hooks-client";
@@ -123,7 +123,7 @@
     try {
       for (const tool of TOOL_IDS) {
         if (hookChoice[tool] === before[tool]) continue;
-        await (hookChoice[tool] ? installAgentHooks(tool) : uninstallAgentHooks(tool));
+        await (hookChoice[tool] ? connectAgent(tool) : uninstallAgentHooks(tool));
       }
       // Hooks report to Modo IA: without it they'd be installed for nothing.
       if (TOOL_IDS.some((tool) => hookChoice[tool]) && !appConfigStore.aiModeEnabled) {

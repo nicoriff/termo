@@ -71,7 +71,15 @@ pub fn as_of() -> &'static str {
 /// The price of `model`: the entry of that id, or of that id with a date
 /// after it (`claude-haiku-4-5-20251001`). Nothing looser: a model that only
 /// starts like another (`gpt-5-mini`, `gpt-5`) has a price of its own.
+/// Antigravity CLI names a model with its effort (`gemini-4-neon-high`),
+/// which costs the same.
 pub fn price_of(model: &str) -> Option<&'static Price> {
+    listed(model).or_else(|| {
+        ["-low", "-medium", "-high", "-xhigh"].iter().find_map(|effort| listed(model.strip_suffix(effort)?))
+    })
+}
+
+fn listed(model: &str) -> Option<&'static Price> {
     table().models.iter().find(|price| {
         model.strip_prefix(price.id.as_str()).is_some_and(|rest| {
             rest.is_empty() || rest.strip_prefix('-').is_some_and(|date| date.starts_with("20") && date.chars().take(4).all(|c| c.is_ascii_digit()))
@@ -118,6 +126,7 @@ mod tests {
         assert_eq!(price_of("gpt-5").unwrap().output, 10.0);
         assert_eq!(price_of("gpt-5-mini").unwrap().output, 2.0);
         assert_eq!(price_of("gpt-5-2025-08-07").unwrap().output, 10.0);
+        assert_eq!(price_of("gemini-4-neon-xhigh").unwrap().output, 15.0);
         // Starting like a model that has a price isn't having one.
         assert!(price_of("gpt-5-turbo").is_none());
         assert!(price_of("claude-opus-9").is_none());

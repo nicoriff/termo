@@ -138,6 +138,17 @@ class HarnessStore {
     if (!open) this.review = null;
   }
 
+  /** Opens the panel on the repository of the tab in focus, and waits until
+   * it has it; false when the tab isn't in one. With the panel closed `root`
+   * may still be another tab's. */
+  async showHere(): Promise<boolean> {
+    this.setOpen(true);
+    const folder = this.folder;
+    if (!folder) return false;
+    await this.follow(folder);
+    return this.root !== null && this.saved !== null;
+  }
+
   private async follow(folder: string): Promise<void> {
     let root: string | null = null;
     try {

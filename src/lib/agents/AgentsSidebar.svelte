@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { sectionHeader } from "$lib/app/side-panel-host.svelte";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
   import { slide } from "svelte/transition";
   import { menuKeys } from "$lib/core/menu-keys";
   import { cubicOut } from "svelte/easing";
@@ -277,6 +279,27 @@
       lines.push(t("agents.portable.needsSecrets", { names: report.needsSecrets.join(", ") }));
     return lines;
   }
+
+  // From the command palette.
+  $effect(() => {
+    if (teamsOnly || !uiRequests.waiting("importAgents")) return;
+    uiRequests.done();
+    untrack(() => void importAgents());
+  });
+  $effect(() => {
+    const failed = uiRequests.waiting("runError");
+    if (!failed) return;
+    const { agentId, projectId, text } = failed;
+    const ofTeam = projectId
+      ? agentsStore.teams.some((team) => team.id === projectId)
+      : agentsStore.teamMemberIds.has(agentId ?? "");
+    if (ofTeam !== teamsOnly) return;
+    uiRequests.done();
+    untrack(() => {
+      if (projectId) projectErrors = { ...projectErrors, [projectId]: text };
+      else if (agentId) errors = { ...errors, [agentId]: text };
+    });
+  });
 
   async function importAgents() {
     const picked = await open({

@@ -22,6 +22,8 @@ class NewTabOptions {
   background = $state<KeptConsole[]>([]);
   /** Whether Tailscale is up here, for "Another computer…". */
   tailscale = $state(false);
+  /** Whether other computers may connect to this one. */
+  remoteEnabled = $state(false);
   /** Zellij, when it's installed: where, and its sessions. */
   zellij = $state<{ path: string; sessions: { name: string; exited: boolean }[] } | null>(null);
 
@@ -31,7 +33,10 @@ class NewTabOptions {
       .catch(() => {});
     void this.refreshBackground();
     remoteOverview()
-      .then((overview) => (this.tailscale = tailscaleRunning(overview)))
+      .then((overview) => {
+        this.tailscale = tailscaleRunning(overview);
+        this.remoteEnabled = overview.config.enabled;
+      })
       .catch(() => {});
     invoke<{ path: string | null; sessions: { name: string; exited: boolean }[] }>("zellij_sessions")
       .then((found) => (this.zellij = found.path ? { path: found.path, sessions: found.sessions } : null))
@@ -39,7 +44,7 @@ class NewTabOptions {
     marketplaceStatus()
       .then(
         (status) =>
-          (this.agentClis = { claude: !!status.claudeCli, codex: !!status.codexCli, gemini: !!status.geminiCli, copilot: !!status.copilotCli, grok: !!status.grokCli, opencode: !!status.opencodeCli }),
+          (this.agentClis = { claude: !!status.claudeCli, codex: !!status.codexCli, gemini: !!status.geminiCli, copilot: !!status.copilotCli, grok: !!status.grokCli, opencode: !!status.opencodeCli, antigravity: !!status.antigravityCli }),
       )
       .catch(() => {});
   }
@@ -64,7 +69,9 @@ export function backgroundLabel(kept: KeptConsole): string {
 /** What a console runs, as ConsoleIcon names it: `pwsh`, `claude`… */
 export function programName(path: string): string {
   const base = path.split(/[\\/]/).pop() ?? path;
-  return base.replace(/\.(exe|cmd|bat|ps1)$/i, "").toLowerCase();
+  const name = base.replace(/\.(exe|cmd|bat|ps1)$/i, "").toLowerCase();
+  // Antigravity CLI's command: ConsoleIcon knows the agent by its id.
+  return name === "agy" ? "antigravity" : name;
 }
 
 export const newTabOptions = new NewTabOptions();

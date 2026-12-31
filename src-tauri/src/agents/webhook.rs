@@ -23,7 +23,12 @@ use super::runner::Runner;
 use super::spec::is_valid_id;
 use super::store::{self, RunTrigger};
 
-pub const PORT: u16 = 47821;
+/// Where an installed Termo listens.
+const INSTALLED_PORT: u16 = 47821;
+/// Where this build does. A dev build's is one port up, like the consoles'
+/// (see mux/remote.rs): on the same one, whichever starts first takes it,
+/// and the other one's consoles and agents reach the wrong Termo.
+pub const PORT: u16 = if cfg!(debug_assertions) { INSTALLED_PORT + 1 } else { INSTALLED_PORT };
 /// What a call can send as context; the rest is cut.
 const MAX_BODY: u64 = 64 * 1024;
 
@@ -59,6 +64,12 @@ pub fn set_listening_elsewhere(listening: bool) {
 /// Where agent runs reach Termo's MCP server.
 pub fn mcp_url() -> String {
     format!("http://127.0.0.1:{PORT}{}", mcp_server::PATH)
+}
+
+/// Where the CLIs' own settings point: at the installed Termo, which a dev
+/// build leaves in place.
+pub fn installed_mcp_url() -> String {
+    format!("http://127.0.0.1:{INSTALLED_PORT}{}", mcp_server::PATH)
 }
 
 /// The agent a request is for (`/agents/<id>/run`). A query string is

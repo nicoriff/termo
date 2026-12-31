@@ -442,7 +442,6 @@ mod tests {
             } else {
                 Autonomy::Read
             };
-            a.collaboration.from_consoles = true;
             store::save_in(h.root(), a).unwrap();
         }
         let mut desk = Desk::default();
@@ -622,7 +621,7 @@ mod tests {
         s.attempts = 2;
         assert!(!transient(s, &record));
         let mut a = store::get_in(h.root(), "b").unwrap();
-        a.collaboration.from_consoles = false;
+        a.enabled = false;
         store::save_in(h.root(), a).unwrap();
         assert!(console::check_members(h.root(), "test", &plan).is_err());
         fs::remove_dir_all(h.root()).unwrap();

@@ -3,6 +3,7 @@ mod foreground;
 mod agent_events;
 pub mod agent_hooks;
 pub mod agent_launch;
+pub mod antigravity;
 mod bash_colors;
 pub mod bin_search;
 mod codex_daemon;

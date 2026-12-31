@@ -4,7 +4,8 @@
   import { sendNotification } from "@tauri-apps/plugin-notification";
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import { canNotify } from "$lib/ai-mode/attention";
-  import { TOOL_IDS, type ToolId } from "$lib/ai-mode/pattern-table";
+  import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
+  import { TOOL_IDS, listedTools, type ToolId } from "$lib/ai-mode/pattern-table";
   import { playSound } from "$lib/ai-mode/sounds";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import { appConfigStore } from "$lib/core/app-config.svelte";
@@ -23,7 +24,7 @@
     ...(appConfigStore.aiNotifyFinished ? (["finished"] as const) : []),
     ...(appConfigStore.aiNotifyError ? (["error"] as const) : []),
   ]);
-  const agents = $derived(tools.length > 0 ? tools : [...TOOL_IDS]);
+  const agents = $derived(tools.length > 0 ? tools : listedTools(newTabOptions.agentClis));
   const soundsOn = $derived(TOOL_IDS.some((tool) => appConfigStore.aiSoundsEnabled[tool]));
 
   let beat = $state(0);

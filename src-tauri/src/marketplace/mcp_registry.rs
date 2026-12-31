@@ -218,6 +218,7 @@ mod tests {
                 AgentTarget::Copilot,
                 AgentTarget::Grok,
                 AgentTarget::OpenCode,
+                AgentTarget::Antigravity,
             ]
         );
         // No proxy for this one: the registry has no download counts at all.

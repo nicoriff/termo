@@ -68,6 +68,8 @@ pub fn candidate_dirs() -> Vec<PathBuf> {
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
             dirs.push(local.join("Programs").join("oh-my-posh").join("bin"));
+            // Antigravity CLI's own installer.
+            dirs.push(local.join("agy").join("bin"));
             dirs.push(local.join("Microsoft").join("WindowsApps"));
             dirs.push(local.join("Microsoft").join("WinGet").join("Links"));
         }

@@ -32,6 +32,7 @@ fn target(tool: &str) -> Option<AgentTarget> {
         "copilot" => AgentTarget::Copilot,
         "grok" => AgentTarget::Grok,
         "opencode" => AgentTarget::OpenCode,
+        "antigravity" => AgentTarget::Antigravity,
         _ => return None,
     })
 }

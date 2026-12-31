@@ -3,6 +3,7 @@
 //! Codex (see spec.rs), with its history kept on disk (store.rs).
 
 pub mod acp;
+pub mod antigravity;
 pub mod console_bridge;
 pub mod console_kanban;
 pub mod console_orchestration;

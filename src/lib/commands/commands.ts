@@ -7,18 +7,30 @@
 import { scoreMatch } from "../core/fuzzy-match";
 import type { ShortcutAction } from "../core/shortcuts";
 
-export type CommandGroup = "navigation" | "tabs" | "layouts" | "appearance" | "git" | "aiMode" | "agents" | "extensions";
+export type CommandGroup =
+  | "navigation"
+  | "tabs"
+  | "console"
+  | "layouts"
+  | "appearance"
+  | "git"
+  | "aiMode"
+  | "agents"
+  | "extensions"
+  | "app";
 
 /** Display order of the groups in the palette. */
 export const COMMAND_GROUPS: CommandGroup[] = [
   "navigation",
   "tabs",
+  "console",
   "layouts",
   "appearance",
   "git",
   "aiMode",
   "agents",
   "extensions",
+  "app",
 ];
 
 export interface Command {

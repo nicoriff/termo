@@ -1,20 +1,25 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n/i18n.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
-  import { agentModels, type AgentEngine, type ModelOption, draftProject, type AgentSpec, type GeneratedProject, type Project } from "$lib/core/agents-client";
+  import { type AgentEngine, draftProject, type AgentSpec, type GeneratedProject, type Project } from "$lib/core/agents-client";
   import { aiEngine } from "./ai-engine.svelte";
   import AiEnginePicker from "./AiEnginePicker.svelte";
+  import DailyLimit from "./DailyLimit.svelte";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { sessionFolder, workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { collectTiles } from "$lib/layout/split-tree";
   import { agentsStore } from "./agents-store.svelte";
   import { AUTONOMY_TITLE_KEYS } from "./agent-spec";
-  import { PROJECT_ICONS, estimatedRunsPerDay, newProject, projectWarnings } from "./project-spec";
+  import { PROJECT_ICONS, estimatedRunsPerDay, memberConsoleAccess, newProject, projectWarnings } from "./project-spec";
   import { PROJECT_TEMPLATES, buildFromTemplate, templateDescription, templateName, type ProjectTemplate } from "./project-templates";
   import { ENGINE_NAMES } from "./orchestration-spec";
+  import { engineModels } from "./engine-models.svelte";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
+  import { modelChoices } from "./model-choices";
+  import { PEERS, inferSeats, modelFor, suggestFor, teamEngines, type Seat } from "./team-models";
   import ProjectGraph from "./ProjectGraph.svelte";
   import FolderField from "./FolderField.svelte";
 
@@ -62,6 +67,8 @@
 
   onMount(() => {
     newTabOptions.refresh();
+    // Here already by the time a template is picked: some take seconds.
+    if (!editing) for (const id of PEERS) if (aiEngine.installed.includes(id)) engineModels.load(id);
     void tick().then(() => dialogEl?.querySelector<HTMLElement>("input, textarea")?.focus());
   });
 
@@ -73,17 +80,41 @@
   const matches = $derived(PROJECT_TEMPLATES.filter((item) =>
     [t(templateName(item)), t(templateDescription(item))].join(" ").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
   ));
-  let models = $state<Partial<Record<AgentEngine, ModelOption[]>>>({});
   const engines = Object.keys(ENGINE_NAMES) as AgentEngine[];
 
-  function loadModels(id: AgentEngine) {
-    if (models[id]) return;
-    models[id] = [];
-    void agentModels(id).then((list) => {
-      models[id] = list;
-    }).catch(() => {
-      delete models[id];
+  /** What each member's place in the team asks for, and the members whose
+   * engine or model the user already picked. */
+  let seats = $state.raw(new Map<string, Seat>());
+  let picked = new Set<string>();
+  const spread = $derived(teamEngines(engine, aiEngine.installed, engineModels.lists));
+
+  function propose(from: Map<string, Seat>) {
+    picked = new Set();
+    seats = from;
+  }
+
+  // Again when a CLI answers with its models, for the ones still untouched.
+  $effect(() => {
+    const suggested = [...seats].map(([id, seat]) => ({ id, to: suggestFor(seat, spread, engineModels.lists) }));
+    untrack(() => {
+      for (const { id, to } of suggested) {
+        const member = draft?.agents.find((agent) => agent.id === id);
+        if (!member || !to || picked.has(id)) continue;
+        member.engine = to.engine;
+        member.model = to.model;
+      }
     });
+  });
+
+  // The lists of the engines in the team, whoever chose them.
+  $effect(() => {
+    for (const member of reviewAgents) engineModels.load(member.engine);
+  });
+
+  function chooseEngine(member: AgentSpec, to: AgentEngine) {
+    picked.add(member.id);
+    member.engine = to;
+    member.model = modelFor(to, seats.get(member.id)?.weight ?? "balanced", engineModels.lists[to]);
   }
 
   function useTemplate(template: ProjectTemplate) {
@@ -91,8 +122,9 @@
       crypto.randomUUID(),
     );
     for (const member of built.agents) member.engine = engine ?? member.engine;
-    draft = { ...built, integrations: [], explanation: "" };
+    draft = { project: built.project, agents: built.agents, integrations: [], explanation: "" };
     project = built.project;
+    propose(built.seats);
     selected = null;
   }
 
@@ -105,6 +137,7 @@
       draft = generated;
       project = generated.project;
       if (creatingTeam) project.isolated = true;
+      propose(inferSeats(generated.agents, generated.project.entryAgentId));
       selected = null;
     } catch (reason) {
       error = String(reason);
@@ -195,27 +228,36 @@
         </span>
       </label>
       {#if project.consoleMissions}
+        {#if projectAgents.some((member) => member.autonomy === "run")}
+          <label class="toggle">
+            <input type="checkbox" bind:checked={project.consolesMayRun} />
+            <span>
+              <span class="toggle-title">{t("agents.teams.consoleRun")}</span>
+              <span class="hint">{t("agents.teams.consoleRunHint")}</span>
+            </span>
+          </label>
+        {/if}
         {#each projectAgents as member (member.id)}
-          {@const ready = member.enabled && member.collaboration.fromConsoles && (member.autonomy !== "run" || member.collaboration.consolesMayRun)}
-          <div class="hint">{ready ? "✓" : "–"} {member.name} · {ready ? t("agents.teams.available") : t("agents.teams.unavailable")}</div>
+          {@const access = memberConsoleAccess(project, member)}
+          <div class="hint">{access === "available" ? "✓" : "–"} {member.name} · {t(`agents.teams.access.${access}`)}</div>
         {/each}
       {/if}
     {/if}
     {#if editing}
       <label class="label" for="project-entry">{t("agents.projects.dialog.entry")}</label>
       <p class="hint">{t("agents.projects.dialog.entryHint")}</p>
-      <select id="project-entry" class="field" bind:value={project.entryAgentId}>
-        <option value="">{t("agents.projects.dialog.entryNone")}</option>
-        {#each projectAgents as agent (agent.id)}
-          <option value={agent.id}>{agent.icon || "🤖"} {agent.name}</option>
-        {/each}
-      </select>
+      <SettingDropdown
+        id="project-entry"
+        width="100%"
+        value={project.entryAgentId}
+        options={[
+          { value: "", label: t("agents.projects.dialog.entryNone") },
+          ...projectAgents.map((agent) => ({ value: agent.id, label: `${agent.icon || "🤖"} ${agent.name}` })),
+        ]}
+        onpick={(id) => (project.entryAgentId = id)}
+      />
     {/if}
-    <div class="row">
-      <label class="label inline" for="project-limit">{t("agents.projects.dialog.limit")}</label>
-      <input id="project-limit" class="field narrow" type="number" min="0" bind:value={project.limits.maxRunsPerDay} />
-    </div>
-    <p class="hint">{t("agents.projects.dialog.limitHint")}</p>
+    <DailyLimit bind:value={project.limits.maxRunsPerDay} />
   {/if}
 {/snippet}
 
@@ -258,35 +300,36 @@
         {/if}
         <div class="row">
           <input class="field" aria-label={t("agents.projects.dialog.name")} bind:value={project.name} />
-          <label class="label inline" for="review-limit">{t("agents.projects.dialog.limit")}</label>
-          <input id="review-limit" class="field narrow" type="number" min="0" bind:value={project.limits.maxRunsPerDay} />
         </div>
+        <DailyLimit bind:value={project.limits.maxRunsPerDay} />
         <div class="label">{t("agents.teams.engines")}</div>
+        <p class="hint">{t("agents.teams.enginesHint")}</p>
         {#each reviewAgents as member (member.id)}
           <div class="member-engine">
             <button class="member-name" class:chosen={selected === member.id} onclick={() => (selected = member.id)}>
               {member.icon} {member.name}
             </button>
-            <select class="field" aria-label={member.name + " · " + t("agents.wizard.engine.engine")}
-              value={member.engine} onchange={(event) => {
-                member.engine = event.currentTarget.value as AgentEngine;
-                member.model = "";
-                loadModels(member.engine);
-              }}>
-              {#each engines as id}
-                <option value={id} disabled={!aiEngine.installed.includes(id)}>
-                  {ENGINE_NAMES[id]}{aiEngine.installed.includes(id) ? "" : " · " + t("agents.wizard.engine.notInstalled")}
-                </option>
-              {/each}
-            </select>
-            <input class="field" aria-label={member.name + " · " + t("agents.wizard.engine.model")}
-              placeholder={t("agents.wizard.defaultModel")} list={"models-" + member.id}
-              onfocus={() => loadModels(member.engine)} bind:value={member.model} />
-            <datalist id={"models-" + member.id}>
-              {#each models[member.engine] ?? [] as model}
-                <option value={model.id}>{model.name}</option>
-              {/each}
-            </datalist>
+            <SettingDropdown
+              width="100%"
+              label={member.name + " · " + t("agents.wizard.engine.engine")}
+              value={member.engine}
+              options={engines.map((id) => ({
+                value: id,
+                label: ENGINE_NAMES[id] + (aiEngine.installed.includes(id) ? "" : " · " + t("agents.wizard.engine.notInstalled")),
+                disabled: !aiEngine.installed.includes(id),
+              }))}
+              onpick={(id) => chooseEngine(member, id)}
+            />
+            <SettingDropdown
+              width="100%"
+              label={member.name + " · " + t("agents.wizard.engine.model")}
+              value={member.model}
+              options={modelChoices(engineModels.lists[member.engine], member.model, t)}
+              onpick={(model) => {
+                picked.add(member.id);
+                member.model = model;
+              }}
+            />
           </div>
         {/each}
         <ProjectGraph agents={reviewAgents} entryId={project.entryAgentId} {selected} onselect={(id) => (selected = selected === id ? null : id)} />
@@ -295,11 +338,13 @@
           <div class="agent-detail">
             <div class="row">
               <input class="field" aria-label={t("agents.wizard.logic.name")} bind:value={agent.name} />
-              <select class="field narrow wide" aria-label={t("agents.wizard.engine.autonomy")} bind:value={agent.autonomy}>
-                <option value="read">{t(AUTONOMY_TITLE_KEYS.read)}</option>
-                <option value="edit">{t(AUTONOMY_TITLE_KEYS.edit)}</option>
-                <option value="run">{t(AUTONOMY_TITLE_KEYS.run)}</option>
-              </select>
+              <SettingDropdown
+                width="150px"
+                label={t("agents.wizard.engine.autonomy")}
+                value={agent.autonomy}
+                options={(["read", "edit", "run"] as const).map((level) => ({ value: level, label: t(AUTONOMY_TITLE_KEYS[level]) }))}
+                onpick={(level) => (agent.autonomy = level)}
+              />
               <label class="entry-choice">
                 <input type="radio" name="entry" checked={project.entryAgentId === agent.id} onchange={() => (project.entryAgentId = agent.id)} />
                 {t("agents.projects.review.makeEntry")}
@@ -548,11 +593,6 @@
     font-weight: 600;
   }
 
-  .label.inline {
-    margin: 0;
-    white-space: nowrap;
-  }
-
   .hint {
     margin: 0 0 6px;
     font-size: 11.5px;
@@ -587,14 +627,6 @@
     line-height: 1.5;
   }
 
-  .field.narrow {
-    width: 90px;
-  }
-
-  .field.wide {
-    width: 150px;
-  }
-
   .field.mono {
     font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
     font-size: 12px;
@@ -607,7 +639,7 @@
     margin-top: 10px;
   }
 
-  .row .field:not(.narrow):not(.wide) {
+  .row .field {
     flex: 1;
   }
 

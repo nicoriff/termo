@@ -27,7 +27,7 @@
     const left = Math.min(rect.left, window.innerWidth - width - 8);
     placement = placePanel({ left, width, top: rect.top, bottom: rect.bottom }, window.innerHeight, 360);
     opened = true;
-    void tick().then(() => panel?.querySelector<HTMLElement>('[aria-pressed="true"]:enabled, select')?.focus({ preventScroll: true }));
+    void tick().then(() => panel?.querySelector<HTMLElement>('[aria-pressed="true"]:enabled, [aria-haspopup="listbox"]')?.focus({ preventScroll: true }));
   }
 
   $effect(() => {
@@ -36,7 +36,8 @@
       if (!panel?.contains(event.target as Node) && !trigger.contains(event.target as Node)) opened = false;
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // A combo open inside closes first, by itself.
+      if (event.key === "Escape" && !panel?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]')) {
         event.preventDefault();
         event.stopPropagation();
         close();

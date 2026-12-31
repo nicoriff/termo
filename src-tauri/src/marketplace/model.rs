@@ -29,9 +29,19 @@ pub enum AgentTarget {
     Copilot,
     Grok,
     OpenCode,
+    Antigravity,
 }
 
 impl AgentTarget {
+    /// The agent's name inside Termo and in its files, which isn't always
+    /// its command's: Antigravity CLI's is `agy`.
+    pub fn id(self) -> &'static str {
+        match self {
+            AgentTarget::Antigravity => "antigravity",
+            _ => self.binary_stem(),
+        }
+    }
+
     pub fn binary_stem(self) -> &'static str {
         match self {
             AgentTarget::Claude => "claude",
@@ -40,6 +50,7 @@ impl AgentTarget {
             AgentTarget::Copilot => "copilot",
             AgentTarget::Grok => "grok",
             AgentTarget::OpenCode => "opencode",
+            AgentTarget::Antigravity => "agy",
         }
     }
 }
@@ -59,6 +70,7 @@ pub fn targets_for(class: ComponentClass) -> Vec<AgentTarget> {
             AgentTarget::Copilot,
             AgentTarget::Grok,
             AgentTarget::OpenCode,
+            AgentTarget::Antigravity,
         ],
     }
 }
@@ -166,6 +178,7 @@ pub struct MarketplaceStatus {
     pub copilot_cli: Option<String>,
     pub grok_cli: Option<String>,
     pub opencode_cli: Option<String>,
+    pub antigravity_cli: Option<String>,
 }
 
 #[cfg(test)]

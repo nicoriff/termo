@@ -84,7 +84,7 @@ pub fn parse_line(line: &str) -> Option<AgentUpdate> {
     let optional = |value: Option<&str>| value.filter(|text| !text.is_empty()).map(str::to_owned);
     let agent_session_id = optional(parts.next());
     let agent_cwd = optional(parts.next());
-    if !matches!(tool, "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode") {
+    if !matches!(tool, "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode" | "antigravity") {
         return None;
     }
     let status = match event {
@@ -96,6 +96,8 @@ pub fn parse_line(line: &str) -> Option<AgentUpdate> {
         "SubagentStart" => Some(AgentStatus::Running),
         "SubagentStop" => Some(AgentStatus::Finished),
         "BeforeAgent" | "BeforeTool" | "AfterTool" => Some(AgentStatus::Running),
+        // Antigravity CLI: each call to the model, the first of a turn included.
+        "PreInvocation" => Some(AgentStatus::Running),
         "PermissionRequest" => Some(AgentStatus::Awaiting),
         "Notification" if NEEDS_USER.contains(&detail) => Some(AgentStatus::Awaiting),
         "StopFailure" => Some(AgentStatus::Error),
@@ -107,9 +109,9 @@ pub fn parse_line(line: &str) -> Option<AgentUpdate> {
         "SessionEnd" | "sessionEnd" => None,
         _ => return None,
     };
-    // Only a Notification's detail is a notification type; Codex puts the
-    // subagent that fired the event there.
-    let subagent = (tool == "codex" && event != "Notification" && !detail.is_empty()).then(|| detail.to_owned());
+    // Only a Notification's detail is a notification type; Codex and
+    // Antigravity CLI put the subagent that fired the event there.
+    let subagent = (matches!(tool, "codex" | "antigravity") && event != "Notification" && !detail.is_empty()).then(|| detail.to_owned());
     Some(AgentUpdate {
         tool: tool.to_string(),
         status,

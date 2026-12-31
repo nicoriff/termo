@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingDropdown from "../SettingDropdown.svelte";
   import { onMount } from "svelte";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import {
@@ -168,15 +169,17 @@
               {entry.node ? t("preferences.remote.fromComputer", { node: entry.node }) : t("preferences.remote.anyComputer")}
             </span>
           </span>
-          <select
+          <SettingDropdown
+            width="auto"
             value={entry.access}
             disabled={working}
-            aria-label={entry.login}
-            onchange={(e) => setAccess(index, e.currentTarget.value as RemoteAccess)}
-          >
-            <option value="full">{t("preferences.remote.full")}</option>
-            <option value="readOnly">{t("preferences.remote.readOnly")}</option>
-          </select>
+            label={entry.login}
+            options={[
+              { value: "full", label: t("preferences.remote.full") },
+              { value: "readOnly", label: t("preferences.remote.readOnly") },
+            ]}
+            onpick={(access) => setAccess(index, access)}
+          />
           <button class="small" disabled={working} onclick={() => remove(index)}>{t("preferences.remote.remove")}</button>
         </li>
       {:else}
@@ -462,20 +465,6 @@
   .node {
     font-size: 10px;
     opacity: 0.6;
-  }
-
-  select {
-    font: inherit;
-    font-size: 11px;
-    color: inherit;
-    background: transparent;
-    border: 1px solid var(--tabbar-border, #3a3a3a);
-    border-radius: 5px;
-    padding: 2px 4px;
-  }
-
-  select option {
-    background: var(--tabbar-bg, #1e1e1e);
   }
 
   .small {

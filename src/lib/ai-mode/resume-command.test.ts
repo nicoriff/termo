@@ -14,6 +14,8 @@ describe("resumeCommand", () => {
     expect(resumeCommand("opencode", "ses_dcb731996ffeeqCs4CyA5iE7oz")).toBe(
       "opencode --session ses_dcb731996ffeeqCs4CyA5iE7oz",
     );
+    // Its command isn't its name.
+    expect(resumeCommand("antigravity", UUID)).toBe(`agy --conversation ${UUID}`);
   });
 
   it("accepts Codex session names", () => {

@@ -14,7 +14,7 @@ import { tabTitleStore } from "../terminal/tab-title-store.svelte";
 import { themeStore } from "../theme/theme-store.svelte";
 import { requestAgentLaunch } from "../agent-launch/request-launch";
 import { TOOL_DISPLAY_NAMES } from "../ai-mode/tool-names";
-import { TOOL_IDS, type ToolId } from "../ai-mode/pattern-table";
+import { listedTools, type ToolId } from "../ai-mode/pattern-table";
 import type { ShortcutAction } from "../core/shortcuts";
 import { newTabOptions } from "../layout/new-tab-options.svelte";
 import { agentsStore, type AgentsSection } from "../agents/agents-store.svelte";
@@ -26,6 +26,20 @@ import { kanbanStore } from "../kanban/kanban-store.svelte";
 import { gitReviewStore } from "../git/git-review-store.svelte";
 import { fileName } from "../layout/split-tree";
 import { favoriteDraftForTab, favoriteLabel, favoritesStore } from "../ai-mode/favorites-store.svelte";
+import { requestCloseTab } from "../layout/close-tab";
+import {
+  agentCommands,
+  aiListCommands,
+  appCommands,
+  consoleCommands,
+  gitExtraCommands,
+  harnessCommands,
+  newTabCommands,
+  orchestrationCommands,
+  preferenceCommands,
+  tabGroupCommands,
+  teamCommands,
+} from "./feature-commands";
 import type { Command } from "./commands";
 
 const NEW_AGENT_SHORTCUTS: Record<ToolId, ShortcutAction> = {
@@ -35,6 +49,7 @@ const NEW_AGENT_SHORTCUTS: Record<ToolId, ShortcutAction> = {
   copilot: "newCopilot",
   grok: "newGrok",
   opencode: "newOpencode",
+  antigravity: "newAntigravity",
 };
 
 /** themeStore's setters never persist on their own — the Preferences sections
@@ -136,6 +151,7 @@ export function buildCommands(): Command[] {
           run: () => workspaceStore.openGitGraph(root, t("git.graph.tab", { name: fileName(root) })),
         },
       );
+      commands.push(...gitExtraCommands());
       if (gitReviewStore.available && !gitReviewStore.running) {
         commands.push(
           { id: "git.reviewChanges", group: "git", label: t("commands.gitReviewChanges"), run: () => gitReviewStore.ask({ kind: "changes" }) },
@@ -166,6 +182,7 @@ export function buildCommands(): Command[] {
         id: "teams.toggle",
         group: "agents",
         label: agentsStore.teamsOpen ? t("commands.hideTeams") : t("commands.showTeams"),
+        shortcut: "toggleTeams",
         run: () => agentsStore.toggleTeams(),
       },
       {
@@ -243,23 +260,8 @@ export function buildCommands(): Command[] {
     }
   }
 
-  for (const agent of appConfigStore.aiModeEnabled ? agentsStore.agents : []) {
-    commands.push({
-      id: `agents.run.${agent.id}`,
-      group: "agents",
-      label: t("commands.runAgent", { name: agent.name }),
-      run: () =>
-        void agentsStore
-          .run(agent)
-          .then((run) => workspaceStore.openAgentRun(agent.id, run.id, agent.name))
-          .catch(() => {}),
-    });
-    commands.push({
-      id: `agents.edit.${agent.id}`,
-      group: "agents",
-      label: t("commands.editAgent", { name: agent.name }),
-      run: () => uiState.openAgentWizard(agent, false),
-    });
+  if (appConfigStore.aiModeEnabled) {
+    commands.push(...teamCommands(), ...agentCommands(), ...orchestrationCommands(), ...harnessCommands());
   }
 
   const root = workspaceStore.root;
@@ -289,7 +291,7 @@ export function buildCommands(): Command[] {
 
   // Left out when the CLI isn't installed: typing its command would only
   // print an error.
-  for (const tool of appConfigStore.aiModeEnabled ? TOOL_IDS : []) {
+  for (const tool of appConfigStore.aiModeEnabled ? listedTools(newTabOptions.agentClis) : []) {
     if (newTabOptions.agentClis?.[tool] === false) continue;
     commands.push({
       id: `tabs.newAgent.${tool}`,
@@ -308,7 +310,7 @@ export function buildCommands(): Command[] {
         id: "tabs.close",
         group: "tabs",
         label: t("commands.closeTab"),
-        run: () => workspaceStore.closeTab(tile.id, sessionId),
+        run: () => requestCloseTab(tile.id, sessionId),
       });
     }
     commands.push(
@@ -331,8 +333,10 @@ export function buildCommands(): Command[] {
         shortcut: "zoomTile",
         run: () => workspaceStore.toggleZoom(tile.id),
       },
+      ...newTabCommands(tile),
     );
   }
+  commands.push(...tabGroupCommands(tile?.activeSessionId ?? null), ...consoleCommands());
 
   commands.push(
     {
@@ -416,7 +420,7 @@ export function buildCommands(): Command[] {
   );
 
   if (appConfigStore.aiModeEnabled) {
-    commands.push({
+    commands.push(...aiListCommands(), {
       id: "aiMode.nextPending",
       group: "aiMode",
       label: t("commands.aiNextPending"),
@@ -464,6 +468,8 @@ export function buildCommands(): Command[] {
       });
     }
   }
+
+  commands.push(...appCommands(), ...preferenceCommands());
 
   return commands;
 }

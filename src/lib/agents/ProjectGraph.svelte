@@ -5,7 +5,7 @@
   import TeamNode from "./TeamNode.svelte";
   import { activeEdge } from "./team-activity";
   import { memberDisplay, runDisplay } from "./team-display";
-  import { GRAPH, layoutGraph } from "./project-spec";
+  import { GRAPH, edgePath, layoutGraph } from "./project-spec";
 
   let {
     agents,
@@ -30,25 +30,8 @@
   const layout = $derived(layoutGraph(agents, entryId, size));
   const positions = $derived(new Map(layout.nodes.map((node) => [node.agent.id, node])));
 
-  /** From the right edge of one node to the left edge of the other; a
-   * connection going back (or down the same column) bows out to the side so
-   * it doesn't run through the nodes. */
-  function edgePath(fromId: string, toId: string): string {
-    const from = positions.get(fromId)!;
-    const to = positions.get(toId)!;
-    const y1 = from.y + size.nodeHeight / 2 + TOP;
-    const y2 = to.y + size.nodeHeight / 2 + TOP;
-    if (to.x > from.x) {
-      const x1 = from.x + size.nodeWidth;
-      const x2 = to.x - 4;
-      const bend = (x2 - x1) / 2;
-      return `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
-    }
-    const x1 = from.x + size.nodeWidth;
-    const x2 = to.x + size.nodeWidth + 4;
-    const out = 34;
-    return `M${x1},${y1} C${x1 + out},${y1} ${x2 + out},${y2} ${x2},${y2}`;
-  }
+  /** Whether the two can reach each other: their lines go side by side. */
+  const mutual = (from: string, to: string) => layout.edges.some((edge) => edge.from === to && edge.to === from);
 </script>
 
 <div class="graph" role="group" aria-label={t("agents.projects.review.graphLabel")}>
@@ -56,7 +39,7 @@
   <svg
     width={layout.width + PAD * 2 + 40}
     height={layout.height + PAD * 2 + TOP}
-    viewBox="{-PAD} {-PAD} {layout.width + PAD * 2 + 40} {layout.height + PAD * 2 + TOP}"
+    viewBox="{-PAD} {-PAD - TOP} {layout.width + PAD * 2 + 40} {layout.height + PAD * 2 + TOP}"
     aria-hidden="true"
   >
     <defs>
@@ -71,14 +54,14 @@
         class="edge {edge.kind} team-wire"
         data-tone={link?.tone}
         style:--signal={link?.color}
-        d={edgePath(edge.from, edge.to)}
+        d={edgePath(positions.get(edge.from)!, positions.get(edge.to)!, mutual(edge.from, edge.to), size)}
         fill="none"
         stroke="currentColor"
         marker-end="url(#arrow-{uid})"
       />
     {/each}
     {#if layout.looseTop !== null}
-      <text class="loose" x="2" y={layout.looseTop + TOP - 8}>{t("agents.projects.review.loose")}</text>
+      <text class="loose" x="2" y={layout.looseTop - 8}>{t("agents.projects.review.loose")}</text>
     {/if}
   </svg>
   {#each layout.nodes as node (node.agent.id)}

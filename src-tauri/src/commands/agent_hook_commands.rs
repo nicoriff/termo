@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use crate::pty::agent_hooks::{self, AgentTool};
-use crate::pty::{copilot_status, status_line};
+use crate::pty::{antigravity, copilot_status, status_line};
 
 #[derive(Serialize)]
 pub struct AgentHooksStatus {
@@ -11,6 +11,7 @@ pub struct AgentHooksStatus {
     copilot: bool,
     grok: bool,
     opencode: bool,
+    antigravity: bool,
 }
 
 #[tauri::command]
@@ -22,6 +23,7 @@ pub fn agent_hooks_status() -> AgentHooksStatus {
         copilot: agent_hooks::is_installed(AgentTool::Copilot),
         grok: agent_hooks::is_installed(AgentTool::Grok),
         opencode: agent_hooks::is_installed(AgentTool::OpenCode),
+        antigravity: agent_hooks::is_installed(AgentTool::Antigravity),
     }
 }
 
@@ -48,6 +50,21 @@ pub fn install_status_line(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn uninstall_status_line(app: tauri::AppHandle) -> Result<(), String> {
     status_line::uninstall(&app).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn antigravity_status_line_installed() -> bool {
+    antigravity::status_line_installed()
+}
+
+#[tauri::command]
+pub fn install_antigravity_status_line() -> Result<(), String> {
+    antigravity::install_status_line().map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn uninstall_antigravity_status_line() -> Result<(), String> {
+    antigravity::uninstall_status_line().map_err(|err| err.to_string())
 }
 
 #[tauri::command]

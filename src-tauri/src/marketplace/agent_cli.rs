@@ -44,6 +44,7 @@ pub fn require(target: AgentTarget, override_path: Option<&str>) -> Result<PathB
         AgentTarget::Copilot => tr(Msg::CopilotCliNotFound),
         AgentTarget::Grok => tr(Msg::GrokCliNotFound),
         AgentTarget::OpenCode => tr(Msg::OpenCodeCliNotFound),
+        AgentTarget::Antigravity => tr(Msg::AntigravityCliNotFound),
     })
 }
 

@@ -6,7 +6,8 @@
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { agentsStore } from "./agents-store.svelte";
   import { runDisplay } from "./team-display";
-  import { renderMarkdownLite } from "./markdown-lite";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import { strategies, type Plan, type Strategy } from "./team-plan";
   import LiveTeamFlow from "./LiveTeamFlow.svelte";
   import { teamTimeline, flowState, type FlowSummary } from "./team-timeline";
@@ -170,7 +171,7 @@
             <small>{flow.steps.filter(s=>s.state==="done").length}/{flow.steps.length} · USD {flow.spent.toFixed(4)}</small>
           </div>
           <LiveTeamFlow {flow} {name} {control} {sending}/>
-          {#if flow.result}<div>{@html renderMarkdownLite(flow.result)}</div>{/if}
+          {#if flow.result}<AgentMarkdown text={flow.result} />{/if}
           <div class="row">
             <button onclick={() => openFlow(flow.id)}>{t("agents.teams.showFlow")}</button>
             {#if !flow.ended && !flow.cancelled}
@@ -190,7 +191,7 @@
               <span class="signal-text">{signal.detail}</span>
             {:else}
               {#if run.status !== "success" || !run.summary}<small>{t("agents.teams.incomplete")}</small>{/if}
-              <div>{@html renderMarkdownLite(run.summary)}</div>
+              <AgentMarkdown text={run.summary} />
             {/if}
             {#if item.kind==="mission"}
               <button onclick={() => openMission(run.id)}>{t("agents.teams.showMission")} ↗</button>
@@ -210,41 +211,38 @@
           onclick={()=>{mode=action;error="";preview=undefined}}>{t(`agents.teams.${action}`)}</button>
       {/each}
       {#if mode==="question"}
-        <select aria-label={t("agents.teams.recipient")} disabled={sending} bind:value={target} onchange={() => error=""}>
-          <option value="">{t("agents.teams.leader")} · {member(entryId)?.name ?? "—"}</option>
-          <option value="*">{t("agents.teams.all",{n:String(active.length)})}</option>
-          {#each agents.filter(a=>a.id!==entryId) as agent (agent.id)}
-            <option value={agent.id}>{agent.icon} {agent.name}</option>
-          {/each}
-        </select>
+        <SettingDropdown width="auto" label={t("agents.teams.recipient")} disabled={sending} value={target}
+          options={[
+            {value:"",label:`${t("agents.teams.leader")} · ${member(entryId)?.name ?? "—"}`},
+            {value:"*",label:t("agents.teams.all",{n:String(active.length)})},
+            ...agents.filter(a=>a.id!==entryId).map(a=>({value:a.id,label:`${a.icon} ${a.name}`})),
+          ]}
+          onpick={id => { target=id; error=""; }}/>
       {/if}
     </div>
     {#if mode==="coordinate"}
       <div class="row">
-        <select aria-label={label("strategy")} bind:value={strategy} disabled={sending}>
-          <option value="adaptive">{label("adaptive")}</option>
-          {#each strategies as k}<option value={k}>{label(k)}</option>{/each}
-        </select>
-        <select aria-label={t("agents.teams.permissions")} bind:value={access} disabled={sending}>
-          <option value="read">{label("read")}</option>
-          <option value="team">{t("agents.teams.teamAccess")}</option>
-        </select>
-        <select aria-label={label("reviewer")} bind:value={reviewer} disabled={sending}>
-          <option value="">{t("agents.teams.reviewAuto")}</option>
-          {#each active.filter(a=>strategy!=="adaptive" || (a.id!==entryId && a.id!==security)) as agent (agent.id)}<option value={agent.id}>{label("reviewer")} · {agent.name}</option>{/each}
-        </select>
+        <SettingDropdown width="auto" label={label("strategy")} value={strategy} disabled={sending} onpick={k => strategy=k}
+          options={(["adaptive",...strategies] as Strategy[]).map(k=>({value:k,label:label(k)}))}/>
+        <SettingDropdown width="auto" label={t("agents.teams.permissions")} value={access} disabled={sending} onpick={to => access=to}
+          options={[{value:"read",label:label("read")},{value:"team",label:t("agents.teams.teamAccess")}]}/>
+        <SettingDropdown width="auto" label={label("reviewer")} value={reviewer} disabled={sending} onpick={id => reviewer=id}
+          options={[
+            {value:"",label:t("agents.teams.reviewAuto")},
+            ...active.filter(a=>strategy!=="adaptive" || (a.id!==entryId && a.id!==security)).map(a=>({value:a.id,label:`${label("reviewer")} · ${a.name}`})),
+          ]}/>
       </div>
       {#if strategy==="adaptive"}
         <div class="row">
-          <select aria-label={t("agents.teams.dynamic.securityAgent")} bind:value={security} disabled={sending}>
-            <option value="">{t("agents.teams.dynamic.securityAgent")}</option>
-            {#each active.filter(a=>a.id!==entryId && a.id!==reviewer) as a}
-              <option value={a.id}>{t("agents.teams.dynamic.security")} / {a.name}</option>
-            {/each}
-          </select>
-          <label>{t("agents.teams.dynamic.maxFixes")}
-            <select bind:value={maxRounds} disabled={sending}>{#each [0,1,2,3] as n}<option value={n}>{n}</option>{/each}</select>
-          </label>
+          <SettingDropdown width="auto" label={t("agents.teams.dynamic.securityAgent")} value={security} disabled={sending} onpick={id => security=id}
+            options={[
+              {value:"",label:t("agents.teams.dynamic.securityAgent")},
+              ...active.filter(a=>a.id!==entryId && a.id!==reviewer).map(a=>({value:a.id,label:`${t("agents.teams.dynamic.security")} / ${a.name}`})),
+            ]}/>
+          <span class="pair">{t("agents.teams.dynamic.maxFixes")}
+            <SettingDropdown width="auto" label={t("agents.teams.dynamic.maxFixes")} value={String(maxRounds)} disabled={sending}
+              options={["0","1","2","3"].map(n=>({value:n,label:n}))} onpick={n => maxRounds=Number(n)}/>
+          </span>
           <label>{label("budget")} <input type="number" required min="0" step="0.01" bind:value={budget} disabled={sending}/></label>
         </div>
         <div class="row">
@@ -300,9 +298,10 @@
   .text { white-space:pre-wrap; }
   small { opacity:.78; }
   form { max-height:58vh; overflow:auto; display:grid; gap:8px; min-width:0; border-top:1px solid var(--line); padding-top:10px; }
-  button,select,textarea { font:inherit; color:inherit; background:var(--terminal-bg,#222); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+  .pair { display:inline-flex; align-items:center; gap:6px; }
+  button,textarea { font:inherit; color:inherit; background:var(--terminal-bg,#222); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
   textarea { width:100%; box-sizing:border-box; resize:vertical; min-width:0; }
-  button,select { cursor:pointer; max-width:100%; }
+  button { cursor:pointer; max-width:100%; }
   button:hover:not(:disabled),.mode[aria-pressed=true] { border-color:var(--accent); }
   .mode { background:transparent; border-color:transparent; }
   .mode[aria-pressed=true] { background:color-mix(in srgb,var(--accent) 14%,transparent); }

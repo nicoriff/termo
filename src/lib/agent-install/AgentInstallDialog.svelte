@@ -7,7 +7,7 @@
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import type { ToolId } from "$lib/ai-mode/pattern-table";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
-  import { installAgentHooks } from "$lib/core/agent-hooks-client";
+  import { connectAgent } from "$lib/core/agent-hooks-client";
   import {
     agentInstallInfo,
     cancelAgentCliInstall,
@@ -21,7 +21,7 @@
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
 
   /**
-   * Installs an agent's CLI with npm: where, the install itself, then
+   * Installs an agent's CLI, with npm or its vendor's script: where, the install itself, then
    * whether to set up its hooks. Used from Preferences and from the setup,
    * which are different windows, so it covers whichever one it's in.
    */
@@ -60,7 +60,7 @@
   let copied = $state(false);
   let dialogEl: HTMLDivElement | undefined = $state();
 
-  const command = $derived(info ? installCommand(info.package, customDir) : "");
+  const command = $derived(info ? (info.script ?? installCommand(info.package, customDir)) : "");
 
   // The output follows its last line, as a console would.
   $effect(() => {
@@ -76,7 +76,7 @@
         // npm's own folder takes administrator rights: the user's instead.
         if (found.userDir) customDir = found.userDir;
       })
-      .catch(() => (info = { npm: null, defaultDir: null, userDir: null, package: "" }));
+      .catch(() => (info = { npm: null, defaultDir: null, userDir: null, package: "", script: null }));
     const stop = onAgentInstallProgress((progress) => {
       if (progress.tool !== tool) return;
       stage = progress.stage;
@@ -118,7 +118,7 @@
     hooksBusy = true;
     hooksError = "";
     try {
-      await installAgentHooks(tool);
+      await connectAgent(tool);
       hooksDone = true;
       screen = "done";
     } catch (err) {
@@ -167,7 +167,7 @@
 
     {#if info === null}
       <p class="text">{t("agentInstall.loading")}</p>
-    {:else if !info.npm}
+    {:else if !info.npm && !info.script}
       <p class="text">{t("agentInstall.needsNode")}</p>
       <div class="actions">
         <button class="button" onclick={() => void openLink("https://nodejs.org/")}>{t("agentInstall.getNode")}</button>
@@ -179,9 +179,12 @@
       <div class="folder">
         <span class="folder-path">{customDir ?? info.defaultDir ?? "npm"}</span>
         <span class="folder-kind">
-          {t(inUserDir ? "agentInstall.userDir" : customDir ? "agentInstall.customDir" : "agentInstall.defaultDir")}
+          {t(inUserDir ? "agentInstall.userDir" : customDir ? "agentInstall.customDir" : info.script ? "agentInstall.scriptDir" : "agentInstall.defaultDir")}
         </span>
       </div>
+      {#if info.script}
+        <p class="hint">{t("agentInstall.scriptNote", { tool: name })}</p>
+      {:else}
       <div class="folder-actions">
         <button class="button" onclick={() => void pickDir()}>{t("agentInstall.change")}</button>
         <!-- npm's own folder isn't on offer when it takes administrator rights. -->
@@ -189,6 +192,7 @@
           <button class="button quiet" onclick={() => (customDir = null)}>{t("agentInstall.useDefault")}</button>
         {/if}
       </div>
+      {/if}
       {#if inUserDir}
         <p class="hint">
           {t("agentInstall.userDirNote", { tool: name, dir: info.defaultDir ?? "npm", bin: `${customDir}/bin` })}

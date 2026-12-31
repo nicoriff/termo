@@ -25,6 +25,28 @@ function key(overrides: Partial<KeyLike> & { key: string }): KeyLike {
   return { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...overrides };
 }
 
+describe("a letter with Option held on macOS", () => {
+  it("is the physical key's, whatever character Option types", () => {
+    expect(eventMatchesKeybinding(key({ key: "†", code: "KeyT", altKey: true, metaKey: true }), "alt+meta+t")).toBe(true);
+    expect(eventMatchesKeybinding(key({ key: "Dead", code: "KeyN", altKey: true, metaKey: true }), "meta+alt+n")).toBe(true);
+    expect(normalizeEventToBinding(key({ key: "†", code: "KeyT", altKey: true, metaKey: true }))).toBe("alt+meta+t");
+  });
+
+  it("still matches what was recorded as the typed character", () => {
+    expect(eventMatchesKeybinding(key({ key: "†", code: "KeyT", altKey: true, metaKey: true }), "alt+meta+†")).toBe(true);
+  });
+
+  it("leaves AltGr characters and named keys alone", () => {
+    expect(eventMatchesKeybinding(key({ key: "€", code: "KeyE", altKey: true, ctrlKey: true }), "alt+ctrl+e")).toBe(false);
+    expect(eventMatchesKeybinding(key({ key: "ArrowUp", code: "ArrowUp", altKey: true }), "alt+arrow")).toBe(true);
+  });
+
+  it("goes by the typed letter on layouts that move it", () => {
+    expect(eventMatchesKeybinding(key({ key: "T", code: "KeyK", altKey: true, shiftKey: true }), "alt+shift+t")).toBe(true);
+    expect(eventMatchesKeybinding(key({ key: "T", code: "KeyK", altKey: true, shiftKey: true }), "alt+shift+k")).toBe(false);
+  });
+});
+
 describe("isPasteChord", () => {
   const ctrlV = key({ key: "v", ctrlKey: true });
   const ctrlShiftV = key({ key: "V", ctrlKey: true, shiftKey: true });

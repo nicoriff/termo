@@ -22,94 +22,15 @@
   import { listen } from "@tauri-apps/api/event";
   import AiToolSection from "./sections/AiToolSection.svelte";
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
-  import { TOOL_IDS, type ToolId } from "$lib/ai-mode/pattern-table";
-  import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
+  import type { ToolId } from "$lib/ai-mode/pattern-table";
   import PlatformSection from "./sections/PlatformSection.svelte";
   import GeneralSection from "./sections/GeneralSection.svelte";
   import GitSection from "./sections/GitSection.svelte";
   import StatusBarSection from "./sections/StatusBarSection.svelte";
-  import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
+  import { t } from "$lib/i18n/i18n.svelte";
+  import { findSection, preferenceTree, sectionName, type SectionId, type SectionNode } from "./preference-sections";
 
-  type SectionId =
-    | "general"
-    | "appearance"
-    | "theme"
-    | "font"
-    | "status-bar"
-    | "console"
-    | "remote"
-    | "shortcuts"
-    | "git"
-    | "prompt"
-    | "ai-mode"
-    | "ai-notifications"
-    | "ai-agents"
-    | "ai-companion"
-    | "local-models"
-    | "marketplace"
-    | `ai-tool-${ToolId}`
-    | "mac"
-    | "windows"
-    | "linux";
-
-  /** Sidebar groups that only hold subsections and have no page of their own. */
-  type GroupId = "integrations";
-
-  interface SectionNode {
-    id: SectionId | GroupId;
-    label: MessageKey;
-    /** A product name shows as it is (see CLAUDE.md), the rest translated. */
-    children?: ({ id: SectionId; tool?: ToolId } & ({ label: MessageKey } | { name: string }))[];
-  }
-
-  function childLabel(child: NonNullable<SectionNode["children"]>[number]): string {
-    return "name" in child ? child.name : t(child.label);
-  }
-
-  const TREE: SectionNode[] = [
-    { id: "general", label: "preferences.sidebar.general" },
-    {
-      id: "appearance",
-      label: "preferences.sidebar.appearance",
-      children: [
-        { id: "theme", label: "preferences.sidebar.theme" },
-        { id: "font", label: "preferences.sidebar.font" },
-        { id: "status-bar", label: "preferences.sidebar.statusBar" },
-      ],
-    },
-    {
-      id: "console",
-      label: "preferences.sidebar.console",
-      children: [
-        { id: "remote", label: "preferences.sidebar.remote" },
-        { id: "mac", label: "preferences.sidebar.mac" },
-        { id: "windows", label: "preferences.sidebar.windows" },
-        { id: "linux", label: "preferences.sidebar.linux" },
-      ],
-    },
-    {
-      id: "ai-mode",
-      label: "preferences.sidebar.aiMode",
-      children: [
-        { id: "ai-notifications", label: "preferences.sidebar.aiNotifications" },
-        { id: "ai-agents", label: "preferences.sidebar.aiAgents" },
-        { id: "ai-companion", label: "preferences.sidebar.aiCompanion" },
-        { id: "local-models", label: "preferences.sidebar.localModels" },
-        // Each agent CLI's own settings: its tab, hooks, status bar and sounds.
-        ...TOOL_IDS.map((tool) => ({ id: `ai-tool-${tool}` as const, name: TOOL_DISPLAY_NAMES[tool], tool })),
-      ],
-    },
-    {
-      id: "integrations",
-      label: "preferences.sidebar.integrations",
-      children: [
-        { id: "prompt", label: "preferences.sidebar.prompt" },
-        { id: "marketplace", label: "preferences.sidebar.marketplace" },
-      ],
-    },
-    { id: "git", label: "preferences.sidebar.git" },
-    { id: "shortcuts", label: "preferences.sidebar.shortcuts" },
-  ];
+  const tree = $derived(preferenceTree(newTabOptions.agentClis));
 
   let selected = $state<SectionId>("general");
   let expanded = $state<Partial<Record<SectionNode["id"], boolean>>>({
@@ -148,26 +69,10 @@
     newTabOptions.refresh();
     let unlisten: (() => void) | null = null;
     void listen<string>("preferences-section", (event) => {
-      if (event.payload === "marketplace") {
-        selected = "marketplace";
-        expanded = { ...expanded, integrations: true };
-      } else if (event.payload === "remote") {
-        selected = "remote";
-        expanded = { ...expanded, console: true };
-      } else if (event.payload === "status-bar") {
-        selected = "status-bar";
-        expanded = { ...expanded, appearance: true };
-      } else if (event.payload === "local-models") {
-        selected = "local-models";
-        expanded = { ...expanded, "ai-mode": true };
-      } else if (event.payload === "prompt") {
-        selected = "prompt";
-        expanded = { ...expanded, integrations: true };
-      } else if (TOOL_IDS.some((tool) => event.payload === `ai-tool-${tool}`)) {
-        // An agent's own page (the status bar's Codex warning).
-        selected = event.payload as `ai-tool-${ToolId}`;
-        expanded = { ...expanded, "ai-mode": true };
-      }
+      const found = findSection(tree, event.payload);
+      if (!found) return;
+      selected = found.id;
+      if (found.parent) expanded = { ...expanded, [found.parent]: true };
     }).then((stop) => (unlisten = stop));
     return () => unlisten?.();
   });
@@ -206,7 +111,7 @@
   <TitleBar title={t("preferences.title")} showSettingsButton={false} showMaximizeButton={false} />
   <div class="body">
     <nav class="sidebar">
-      {#each TREE as node (node.id)}
+      {#each tree as node (node.id)}
         <div
           class="sidebar-row"
           class:selected={selected === node.id || (!expanded[node.id] && containsSelected(node))}
@@ -243,7 +148,7 @@
                     <!-- The agent's own small logo, as in the "+" menu. -->
                     <span class="sidebar-icon"><ConsoleIcon kind={child.tool} size={12} /></span>
                   {/if}
-                  {childLabel(child)}
+                  {sectionName(child)}
                 </button>
               </div>
             {/each}

@@ -68,6 +68,11 @@ const CODEX: &[(&str, Price)] = &[
 ];
 
 const GEMINI: &[(&str, Price)] = &[
+    // cloud.google.com/gemini/pricing, 2026-12-31.
+    ("gemini-4-neon", price(3.0, 15.0)),
+    ("gemini-4-carbon", price(4.0, 20.0)),
+    ("gemini-4-hydrogen", price(1.5, 7.5)),
+    ("gemini-helium", price(1.5, 7.5)),
     ("gemini-3.8-flash", price(0.75, 3.75)),
     ("gemini-3.7-flash", price(0.75, 3.75)),
     ("gemini-3.6-flash", price(0.75, 3.75)),
@@ -113,6 +118,9 @@ pub fn price_of(engine: Engine, model: &str) -> Option<Price> {
         Engine::Claude => (CLAUDE, CLAUDE_ALIASES),
         Engine::Codex => (CODEX, &[]),
         Engine::Gemini => (GEMINI, GEMINI_ALIASES),
+        // Google's own models and Anthropic's, by the same names.
+        Engine::Antigravity if id.starts_with("claude") => (CLAUDE, &[]),
+        Engine::Antigravity => (GEMINI, &[]),
         // Grok's token prices aren't in here: its runs report what they
         // cost, and a plan with it shows no estimate.
         Engine::Copilot | Engine::Grok | Engine::OpenCode => return None,
@@ -169,6 +177,14 @@ mod tests {
         assert_eq!(price_of(Engine::Claude, "sonnet"), Some(price(2.0, 10.0)));
         assert_eq!(price_of(Engine::Claude, " Claude-Opus-5-5[1m] "), Some(price(4.0, 20.0)));
         assert_eq!(price_of(Engine::Gemini, "flash-lite"), Some(price(0.30, 2.50)));
+    }
+
+    #[test]
+    fn antigravity_prices_each_makers_models_whatever_the_effort() {
+        assert_eq!(price_of(Engine::Antigravity, "gemini-4-neon-high"), Some(price(3.0, 15.0)));
+        assert_eq!(price_of(Engine::Antigravity, "gemini-4-hydrogen-low"), Some(price(1.5, 7.5)));
+        assert_eq!(price_of(Engine::Antigravity, "claude-opus-5-5-high"), Some(price(4.0, 20.0)));
+        assert_eq!(price_of(Engine::Antigravity, "gemini-pro-orchestrator"), None);
     }
 
     #[test]

@@ -52,9 +52,9 @@ export interface Coverage {
   priced: boolean;
 }
 
-export type CompanionTool = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
+export type CompanionTool = "claude" | "codex" | "antigravity" | "copilot" | "grok" | "opencode" | "gemini";
 
-const COMPANION_TOOLS: readonly string[] = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
+const COMPANION_TOOLS: readonly string[] = ["claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"];
 
 /** Whether Companion reads this agent's sessions (and it can answer quick
  * questions): not every agent a console can run. */

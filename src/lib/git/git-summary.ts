@@ -98,6 +98,18 @@ export function splitPath(path: string): { name: string; folder: string } {
   return cut === -1 ? { name: path, folder: "" } : { name: path.slice(cut + 1), folder: path.slice(0, cut) };
 }
 
+/** A branch by its name here: `feature` for `origin/feature`. */
+export function localName(branch: { name: string; remote: boolean }): string {
+  return branch.remote ? branch.name.slice(branch.name.indexOf("/") + 1) : branch.name;
+}
+
+/** The branches one can switch to: all but the current one, and a remote's
+ * only while it isn't here under its own name. */
+export function switchable<T extends { name: string; remote: boolean; current: boolean }>(branches: readonly T[]): T[] {
+  const here = new Set(branches.filter((branch) => !branch.remote).map((branch) => branch.name));
+  return branches.filter((branch) => (branch.remote ? !here.has(localName(branch)) : !branch.current));
+}
+
 /** What a comma- or space-separated box of names holds, without repeats. */
 export function parseNames(text: string): string[] {
   return [...new Set(text.split(/[,\n]/).map((name) => name.trim().replace(/^@/, "")).filter(Boolean))];

@@ -12,7 +12,7 @@ import type {
 } from "$lib/core/harness-client";
 
 /** In the order the panel lists them. */
-export const AGENTS: HarnessAgent[] = ["claude", "codex", "gemini", "copilot", "grok"];
+export const AGENTS: HarnessAgent[] = ["claude", "codex", "antigravity", "copilot", "grok", "gemini"];
 export const ACCESS_LEVELS: PathAccess[] = ["noEdit", "noRead"];
 export const DECISIONS: CommandDecision[] = ["deny", "ask", "allow"];
 
@@ -186,6 +186,8 @@ export const SUPPORT: Record<HarnessAgent, Record<RuleKind, Support>> = {
   codex: { noEdit: "enforced", noRead: "enforced", deny: "enforced", ask: "enforced", allow: "enforced", checks: "enforced" },
   gemini: { noEdit: "enforced", noRead: "enforced", deny: "enforced", ask: "enforced", allow: "enforced", checks: "enforced" },
   copilot: { noEdit: "enforced", noRead: "enforced", deny: "enforced", ask: "enforced", allow: "none", checks: "enforced" },
+  // Its hook can refuse or ask, and Termo doesn't make one approve.
+  antigravity: { noEdit: "enforced", noRead: "enforced", deny: "enforced", ask: "enforced", allow: "none", checks: "enforced" },
   // Through Claude Code's settings, which it reads too.
   grok: { noEdit: "enforced", noRead: "enforced", deny: "enforced", ask: "enforced", allow: "enforced", checks: "enforced" },
 };
@@ -200,7 +202,7 @@ export function ruleKinds(spec: HarnessSpec): RuleKind[] {
 }
 
 /** The agents that only read their repository files once it's trusted. */
-export const NEEDS_TRUST: HarnessAgent[] = ["codex", "gemini", "copilot", "grok"];
+export const NEEDS_TRUST: HarnessAgent[] = ["codex", "antigravity", "copilot", "grok", "gemini"];
 
 /** Ready-made sets of command rules, added in one go. */
 export interface CommandPack {

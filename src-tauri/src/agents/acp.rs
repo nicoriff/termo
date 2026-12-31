@@ -1,5 +1,6 @@
 //! The client side of an Agent Client Protocol session, for the engines that
-//! run through it: Grok (`grok agent stdio`) and Gemini CLI (`gemini --acp`).
+//! run through it: Grok (`grok agent stdio`), Gemini CLI (`gemini --acp`),
+//! OpenCode (`opencode acp`) and Antigravity CLI (`agy acp`).
 //! Their headless modes take no MCP servers for a run (Gemini CLI's, only
 //! from a settings file it won't read from a folder the user owns); a
 //! session opened over ACP does.
@@ -21,6 +22,8 @@ const AUTHENTICATE: u64 = 2;
 const NEW_SESSION: u64 = 3;
 /// The first prompt; each one after it (see `MAX_REFUSED_TURNS`) counts on.
 const PROMPT: u64 = 4;
+/// Only for an agent that takes its model this way (see `AcpRun::model`).
+pub(super) const SET_MODEL: u64 = 0;
 
 /// Grok ends its turn when a permission is refused, waiting to be told what
 /// to do instead. Nobody is there to say, so Termo does: it may not, and to
@@ -48,6 +51,8 @@ pub struct Driver {
     refused: Vec<String>,
     /// Turns already sent on after a refusal.
     resumed: u32,
+    /// Whether it has said anything since the last refusal.
+    answered: bool,
 }
 
 fn request(id: u64, method: &str, params: Value) -> String {
@@ -71,7 +76,7 @@ fn allowed(run: &AcpRun, kind: &str, built_in: bool, read_only: bool) -> bool {
 
 impl Driver {
     pub fn new(run: AcpRun, cwd: String) -> Self {
-        Self { run, cwd, session: String::new(), refused: Vec::new(), resumed: 0 }
+        Self { run, cwd, session: String::new(), refused: Vec::new(), resumed: 0, answered: false }
     }
 
     /// The line that opens the conversation.
@@ -97,7 +102,11 @@ impl Driver {
                     let id = id.clone();
                     Step { send: vec![self.answer(&id, method, &message)], done: false }
                 }
-                None => Step::default(),
+                None => {
+                    let update = message.pointer("/params/update/sessionUpdate").and_then(Value::as_str);
+                    self.answered |= update == Some("agent_message_chunk");
+                    Step::default()
+                }
             };
         }
         let Some(id) = id.and_then(Value::as_u64) else { return Step::default() };
@@ -126,14 +135,23 @@ impl Driver {
             NEW_SESSION => match result.get("sessionId").and_then(Value::as_str) {
                 Some(session) => {
                     self.session = session.to_string();
-                    self.send(self.prompt(PROMPT, &self.run.prompt))
+                    match &self.run.model {
+                        Some(model) => {
+                            self.send(request(SET_MODEL, "session/set_model", json!({ "sessionId": session, "modelId": model })))
+                        }
+                        None => self.send(self.prompt(PROMPT, &self.run.prompt)),
+                    }
                 }
                 None => Step { send: Vec::new(), done: true },
             },
+            SET_MODEL => self.send(self.prompt(PROMPT, &self.run.prompt)),
             // A turn's own reply.
             id if id >= PROMPT => {
                 let refused = std::mem::take(&mut self.refused);
-                let cut_short = result.get("stopReason").and_then(Value::as_str) == Some(CANCELLED);
+                // Antigravity CLI calls it a normal end: a refusal is the last
+                // thing that happens, with no answer after it.
+                let cut_short = result.get("stopReason").and_then(Value::as_str) == Some(CANCELLED)
+                    || (self.run.antigravity && !self.answered);
                 if !cut_short || refused.is_empty() || self.resumed >= MAX_REFUSED_TURNS {
                     return Step { send: Vec::new(), done: true };
                 }
@@ -161,6 +179,21 @@ or work around it. Go on with what you are allowed to do, and give your answer."
         request(NEW_SESSION, "session/new", json!({ "cwd": self.cwd, "mcpServers": self.run.mcp_servers }))
     }
 
+    /// What Antigravity CLI still asks for, past its run's rules (see
+    /// antigravity.rs): a server that isn't the agent's, which it calls an
+    /// `execute` too, or a file out of the folders it was given, which only
+    /// an agent with the whole shell gets to change.
+    fn antigravity_allows(&self, call: &Value, kind: &str) -> bool {
+        if call.get("name").and_then(Value::as_str) == Some(super::antigravity::MCP_TOOL) {
+            let server = call.pointer("/rawInput/ServerName").and_then(Value::as_str);
+            return server.is_some() && self.run.mcp_servers.iter().any(|own| own.get("name").and_then(Value::as_str) == server);
+        }
+        match kind {
+            "fetch" => self.run.web,
+            _ => self.run.autonomy == Autonomy::Run,
+        }
+    }
+
     /// Termo's answer to a request from the agent. Nobody is watching a run
     /// to approve anything: a permission is granted or refused on the spot.
     fn answer(&mut self, id: &Value, method: &str, message: &Value) -> String {
@@ -173,12 +206,18 @@ or work around it. Go on with what you are allowed to do, and give your answer."
         let kind = call.get("kind").or(tool.get("kind")).and_then(Value::as_str).unwrap_or("");
         let built_in = tool.get("namespace").and_then(Value::as_str) == Some("grok_build");
         let read_only = tool.get("read_only").and_then(Value::as_bool).unwrap_or(false);
+        let granted = if self.run.antigravity {
+            self.antigravity_allows(call, kind)
+        } else {
+            allowed(&self.run, kind, built_in, read_only)
+        };
         // Once, never "always": each call is judged on its own.
-        let wanted: &[&str] = if allowed(&self.run, kind, built_in, read_only) {
+        let wanted: &[&str] = if granted {
             &["allow_once", "allow_always"]
         } else {
             let title = call.get("title").and_then(Value::as_str).filter(|title| !title.is_empty());
             self.refused.push(title.unwrap_or(kind).chars().take(120).collect());
+            self.answered = false;
             &["reject_once", "reject_always"]
         };
         let options: Vec<&Value> =
@@ -209,6 +248,8 @@ mod tests {
             autonomy,
             web,
             sign_in: true,
+            model: None,
+            antigravity: false,
         };
         Driver::new(run, "C:/repo".into())
     }
@@ -259,6 +300,8 @@ mod tests {
             autonomy: Autonomy::Read,
             web: false,
             sign_in: true,
+            model: None,
+            antigravity: false,
         };
         let mut child = Command::new(&bin)
             .args(["agent", "--no-leader", "stdio"])
@@ -400,6 +443,44 @@ mod tests {
         assert_eq!(decision(Autonomy::Read, false, "other", json!({ "namespace": "grok_build", "read_only": true })), "allow-once");
         assert_eq!(decision(Autonomy::Edit, false, "other", json!({ "namespace": "grok_build", "read_only": false })), "allow-once");
         assert_eq!(decision(Autonomy::Read, false, "other", json!({ "namespace": "mcp" })), "allow-once");
+    }
+
+    fn agy(autonomy: Autonomy) -> Driver {
+        let run = AcpRun { sign_in: false, model: Some("gemini-4-neon-low".into()), antigravity: true, ..driver(autonomy, false).run };
+        Driver::new(run, "C:/repo".into())
+    }
+
+    #[test]
+    fn antigravitys_model_is_set_before_the_prompt() {
+        let mut driver = agy(Autonomy::Read);
+        let model = sent(&driver.line(r#"{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s1"}}"#));
+        assert_eq!((model["method"].as_str(), model["params"]["modelId"].as_str()), (Some("session/set_model"), Some("gemini-4-neon-low")));
+        assert_eq!(sent(&driver.line(r#"{"jsonrpc":"2.0","id":0,"result":{}}"#))["method"], "session/prompt");
+        // A model it doesn't have ends the run.
+        assert!(agy(Autonomy::Read).line(r#"{"jsonrpc":"2.0","id":0,"error":{"message":"Unknown model ID: x"}}"#).done);
+    }
+
+    /// As agy 1.6.7 asked for a server's tool, and what it did when refused:
+    /// it ended its turn as if all were well, without a word.
+    #[test]
+    fn antigravity_is_sent_on_after_a_refusal_it_says_nothing_about() {
+        let ask = |server: &str| {
+            json!({ "jsonrpc": "2.0", "id": "1", "method": "session/request_permission", "params": {
+                "toolCall": { "name": "call_mcp_tool", "kind": "execute", "title": "MCP Tool secret_number",
+                    "rawInput": { "Arguments": {}, "ServerName": server, "ToolName": "secret_number" } },
+                "options": [{ "optionId": "allow", "kind": "allow_once" }, { "optionId": "deny", "kind": "reject_once" }] } })
+            .to_string()
+        };
+        // Even an agent that runs commands: nobody gave it that server.
+        let mut driver = agy(Autonomy::Run);
+        assert_eq!(sent(&driver.line(&ask("termo")))["result"]["outcome"]["optionId"], "allow");
+        assert_eq!(sent(&driver.line(&ask("foreign")))["result"]["outcome"]["optionId"], "deny");
+        let ended = r#"{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}"#;
+        assert_eq!(sent(&driver.line(ended))["method"], "session/prompt");
+        // With an answer after the refusal, it's over.
+        driver.line(&ask("foreign"));
+        driver.line(r#"{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk"}}}"#);
+        assert!(driver.line(r#"{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}"#).done);
     }
 
     #[test]

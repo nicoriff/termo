@@ -5,18 +5,20 @@ import type { ToolId } from "./pattern-table";
 export const TOOL_DISPLAY_NAMES: Record<ToolId, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  antigravity: "Antigravity CLI",
   gemini: "Gemini CLI",
   copilot: "Copilot CLI",
   grok: "Grok",
   opencode: "OpenCode",
 };
 
-/** Which agents report their plan's usage: Claude Code through its status
- * line, Codex through its rollout. Gemini CLI and Copilot CLI have no such
+/** Which agents report their plan's usage: Claude Code and Antigravity CLI
+ * through their status line, Codex through its rollout. Gemini CLI and Copilot CLI have no such
  * source, so the status bar doesn't wait for a reading that would never come. */
 export const REPORTS_PLAN_USAGE: Record<ToolId, boolean> = {
   claude: true,
   codex: true,
+  antigravity: true,
   gemini: false,
   copilot: false,
   grok: false,

@@ -91,4 +91,5 @@ fn refresh_hooks(app: &tauri::AppHandle) {
     pty::agent_hooks::refresh_installed(app);
     pty::status_line::refresh_installed(app);
     pty::copilot_status::refresh_installed();
+    pty::antigravity::refresh_installed();
 }

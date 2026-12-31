@@ -29,6 +29,7 @@ export type ShortcutAction =
   | "newCopilot"
   | "newGrok"
   | "newOpencode"
+  | "newAntigravity"
   | "favoriteTab"
   | "toggleExplorer"
   | "toggleGit"
@@ -37,6 +38,7 @@ export type ShortcutAction =
   | "toggleKanban"
   | "newKanbanTask"
   | "toggleAgents"
+  | "toggleTeams"
   | "toggleOrchestration"
   | "cycleTab"
   | "zoomTile"
@@ -64,6 +66,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   "newCopilot",
   "newGrok",
   "newOpencode",
+  "newAntigravity",
   "favoriteTab",
   "toggleExplorer",
   "toggleGit",
@@ -72,6 +75,7 @@ export const SHORTCUT_ACTIONS: ShortcutAction[] = [
   "toggleKanban",
   "newKanbanTask",
   "toggleAgents",
+  "toggleTeams",
   "toggleOrchestration",
   "cycleTab",
   "zoomTile",
@@ -102,6 +106,7 @@ export const SHORTCUT_LABEL_KEYS: Record<ShortcutAction, MessageKey> = {
   newCopilot: "shortcuts.labels.newCopilot",
   newGrok: "shortcuts.labels.newGrok",
   newOpencode: "shortcuts.labels.newOpencode",
+  newAntigravity: "shortcuts.labels.newAntigravity",
   favoriteTab: "shortcuts.labels.favoriteTab",
   toggleExplorer: "shortcuts.labels.toggleExplorer",
   toggleGit: "shortcuts.labels.toggleGit",
@@ -110,6 +115,7 @@ export const SHORTCUT_LABEL_KEYS: Record<ShortcutAction, MessageKey> = {
   toggleKanban: "shortcuts.labels.toggleKanban",
   newKanbanTask: "shortcuts.labels.newKanbanTask",
   toggleAgents: "shortcuts.labels.toggleAgents",
+  toggleTeams: "shortcuts.labels.toggleTeams",
   toggleOrchestration: "shortcuts.labels.toggleOrchestration",
   cycleTab: "shortcuts.labels.cycleTab",
   zoomTile: "shortcuts.labels.zoomTile",
@@ -138,10 +144,24 @@ const ARROW_KEY = "arrow";
  * (real or synthetic) can be matched/recorded, so tests don't need jsdom. */
 export interface KeyLike {
   key: string;
+  /** The physical key ("KeyT"), which Option on macOS doesn't change. */
+  code?: string;
   altKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
+}
+
+/** The key as shortcuts name it. On macOS Option turns a letter into another
+ * character (⌥T types "†", ⌥N is a dead key): with it held, the letter is
+ * read off the physical key. Never with Ctrl too, which is AltGr elsewhere
+ * and types characters of its own. */
+function pressedKey(event: KeyLike): string {
+  const typed = event.key.toLowerCase();
+  if (!event.altKey || event.ctrlKey || /^[a-z0-9]$/.test(typed)) return typed;
+  if (event.key.length > 1 && event.key !== "Dead") return typed;
+  const physical = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(event.code ?? "");
+  return physical ? (physical[1] ?? physical[2]).toLowerCase() : typed;
 }
 
 interface ParsedBinding {
@@ -206,7 +226,8 @@ export function eventMatchesKeybinding(event: KeyLike, binding: string, options?
   if (parsed.key === ARROW_KEY) {
     return event.key === "ArrowUp" || event.key === "ArrowDown";
   }
-  return event.key.toLowerCase() === parsed.key;
+  // The typed character too: combinations recorded before `pressedKey` have it.
+  return pressedKey(event) === parsed.key || event.key.toLowerCase() === parsed.key;
 }
 
 /**
@@ -256,7 +277,7 @@ export function normalizeEventToBinding(event: KeyLike): string | null {
   if (NON_RECORDABLE_KEYS.has(event.key)) return null;
   const mods = activeModifiers(event);
   if (mods.size === 0 && isPrintableKey(event.key)) return null;
-  return serializeKeybinding(mods, event.key);
+  return serializeKeybinding(mods, pressedKey(event));
 }
 
 /** Like `normalizeEventToBinding`, but for the zoom/restore row: only an
@@ -293,6 +314,7 @@ const DEFAULT_KEYBINDINGS: Record<ShortcutAction, { mac: string; other: string }
   // A function key: Ctrl+Shift has no letter left (Z is redo, I the dev
   // tools in debug builds).
   newOpencode: { mac: "meta+shift+f2", other: "ctrl+shift+f2" },
+  newAntigravity: { mac: "meta+shift+f3", other: "ctrl+shift+f3" },
   // F for favorite: adds the focused tab's conversation, or edits it.
   favoriteTab: { mac: "meta+shift+f", other: "ctrl+shift+f" },
   // Not plain Ctrl+B: the shell uses it to move the cursor back.
@@ -309,6 +331,8 @@ const DEFAULT_KEYBINDINGS: Record<ShortcutAction, { mac: string; other: string }
   // Alt+Shift: no Ctrl+Shift letter is left. Not Ctrl+Alt, which is AltGr.
   newKanbanTask: { mac: "meta+alt+n", other: "alt+shift+n" },
   toggleAgents: { mac: "meta+shift+g", other: "ctrl+shift+g" },
+  // Like newKanbanTask: no Ctrl+Shift letter is left.
+  toggleTeams: { mac: "meta+alt+t", other: "alt+shift+t" },
   // R, from oRchestration: O is Copilot's.
   toggleOrchestration: { mac: "meta+shift+r", other: "ctrl+shift+r" },
   cycleTab: { mac: "ctrl+tab", other: "ctrl+tab" },
@@ -408,7 +432,7 @@ export const SHORTCUT_GROUPS: { id: string; titleKey: MessageKey; actions: Short
   {
     id: "agents",
     titleKey: "preferences.shortcuts.groups.agents",
-    actions: ["newClaude", "newCodex", "newGemini", "newCopilot", "newGrok", "newOpencode"],
+    actions: ["newClaude", "newCodex", "newAntigravity", "newCopilot", "newGrok", "newOpencode", "newGemini"],
   },
   {
     id: "panels",
@@ -422,6 +446,7 @@ export const SHORTCUT_GROUPS: { id: string; titleKey: MessageKey; actions: Short
       "toggleKanban",
       "newKanbanTask",
       "toggleAgents",
+      "toggleTeams",
       "toggleOrchestration",
       "marketplace",
       "diagnostics",

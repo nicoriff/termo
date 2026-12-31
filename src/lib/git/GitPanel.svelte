@@ -23,6 +23,7 @@
   import { gitReviewStore } from "./git-review-store.svelte";
   import { commitSides, layoutGraph } from "./git-graph";
   import { gitStore } from "./git-store.svelte";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
   import { CHANGE_GROUPS, GROUP_LABEL, groupChanges, markIn, splitPath, type ChangeGroup } from "./git-summary";
 
   /** How much history the panel's own graph shows; the tab has the rest. */
@@ -112,6 +113,13 @@
     if (gitStore.commitFocusNonce > 0) messageEl?.focus();
   });
 
+  // "New branch" from the palette opens the box for its name.
+  $effect(() => {
+    if (!snap || !uiRequests.waiting("newBranch")) return;
+    uiRequests.done();
+    newBranch = "";
+  });
+
   function toggleSection(id: SectionId) {
     collapsed = collapsed.includes(id) ? collapsed.filter((other) => other !== id) : [...collapsed, id];
     try {
@@ -172,10 +180,7 @@
   }
 
   function switchTo(branch: Branch) {
-    // A remote's branch that's already here under its own name: that one.
-    const short = branch.remote ? branch.name.slice(branch.name.indexOf("/") + 1) : branch.name;
-    const local = localBranches.find((candidate) => candidate.name === short);
-    void gitStore.run(branch.remote && !local ? { kind: "checkout", branch: branch.name, remote: true } : { kind: "checkout", branch: short, remote: false });
+    void gitStore.switchTo(branch);
   }
 
   function createBranch() {

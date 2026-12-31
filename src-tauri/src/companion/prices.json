@@ -33,6 +33,10 @@
     { "id": "gpt-5-mini", "input": 0.25, "output": 2.0, "cacheRead": 0.025, "cacheWrite": 0.25 },
     { "id": "gpt-5-nano", "input": 0.05, "output": 0.4, "cacheRead": 0.005, "cacheWrite": 0.05 },
 
+    { "id": "gemini-4-neon", "input": 3.0, "output": 15.0, "cacheRead": 0.15, "cacheWrite": 3.0 },
+    { "id": "gemini-4-carbon", "input": 4.0, "output": 20.0, "cacheRead": 0.2, "cacheWrite": 4.0 },
+    { "id": "gemini-4-hydrogen", "input": 1.5, "output": 7.5, "cacheRead": 0.075, "cacheWrite": 1.5 },
+    { "id": "gemini-helium", "input": 1.5, "output": 7.5, "cacheRead": 0.075, "cacheWrite": 1.5 },
     { "id": "gemini-3.8-flash", "input": 0.75, "output": 3.75, "cacheRead": 0.075, "cacheWrite": 0.75 },
     { "id": "gemini-3.6-flash", "input": 0.75, "output": 3.75, "cacheRead": 0.075, "cacheWrite": 0.75 },
     { "id": "gemini-3.5-flash-lite", "input": 0.3, "output": 2.5, "cacheRead": 0.03, "cacheWrite": 0.3 },

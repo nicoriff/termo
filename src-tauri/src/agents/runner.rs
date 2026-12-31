@@ -70,6 +70,7 @@ pub(super) fn target(engine: Engine) -> AgentTarget {
         Engine::Copilot => AgentTarget::Copilot,
         Engine::Grok => AgentTarget::Grok,
         Engine::OpenCode => AgentTarget::OpenCode,
+        Engine::Antigravity => AgentTarget::Antigravity,
     }
 }
 
@@ -85,6 +86,11 @@ pub fn remove_leftovers(root: &std::path::Path) {
         for file in files.flatten() {
             let name = file.file_name();
             let name = name.to_string_lossy();
+            // Antigravity CLI's folder for the run.
+            if name.ends_with(super::antigravity::HOME_SUFFIX) {
+                let _ = std::fs::remove_dir_all(file.path());
+                continue;
+            }
             // Gemini CLI's per-run policy too (`<run>.gemini-policy.toml`).
             if name.ends_with(".system.md") || name.ends_with("-settings.json") || name.ends_with(".gemini-policy.toml") {
                 let _ = std::fs::remove_file(file.path());
@@ -259,9 +265,7 @@ impl Runner {
             return Err(tr(Msg::AgentTaskMissing));
         }
         let root = hub.root().to_path_buf();
-        if trigger != RunTrigger::Test {
-            projects::check_daily_limit(&root, spec)?;
-        }
+        projects::check_daily_limit(&root, spec, trigger)?;
         let rehearsal = rehearsal || link.as_ref().is_some_and(|link| link.rehearsal);
         let rehearsed;
         let spec = if rehearsal {
@@ -360,7 +364,7 @@ impl Runner {
             _ => "gemini-policy.toml",
         };
         let run_settings =
-            invocation.settings.as_ref().map(|_| root.join(&spec.id).join("runs").join(format!("{run_id}.{file_name}")));
+            invocation.settings.as_ref().filter(|_| spec.engine != Engine::Antigravity).map(|_| root.join(&spec.id).join("runs").join(format!("{run_id}.{file_name}")));
         if let (Some(path), Some(text)) = (&run_settings, &invocation.settings) {
             // They can hold the agent's secrets and its team token.
             let written = std::fs::create_dir_all(path.parent().expect("has a folder"))
@@ -368,6 +372,14 @@ impl Runner {
             written.map_err(|err| tr(Msg::AgentRunFailed(&err.to_string())))?;
         }
         let mut args = invocation.args.clone();
+        // Antigravity CLI's go in a folder of the run's own.
+        let agy_home = (spec.engine == Engine::Antigravity)
+            .then(|| super::antigravity::home_for(&root.join(&spec.id).join("runs"), &run_id));
+        if let Some(home) = &agy_home {
+            let named = super::antigravity::create_home(home, &invocation, &dir)
+                .map_err(|err| tr(Msg::AgentRunFailed(&err.to_string())))?;
+            args.extend(named);
+        }
         if let Some(path) = run_settings.as_ref().filter(|_| spec.engine == Engine::Gemini) {
             args.extend(super::spec::gemini_policy_args(path, &dir, super::console_bridge::home().as_deref()));
         }
@@ -418,6 +430,9 @@ impl Runner {
         let mut child = cmd.spawn().map_err(|err| {
             for path in system_prompt.iter().chain(&run_settings) {
                 let _ = std::fs::remove_file(path);
+            }
+            if let Some(home) = &agy_home {
+                super::antigravity::remove_home(home);
             }
             tr(Msg::AgentRunFailed(&err.to_string()))
         })?;
@@ -506,10 +521,12 @@ impl Runner {
         let last_text = Arc::new(Mutex::new(String::new()));
         let stdout = child.stdout.take().map(|out| {
             let (log, shared, failed, last_text, engine) = (log.clone(), shared.clone(), failed.clone(), last_text.clone(), spec.engine);
+            let asked_model = spec.model.trim().to_string();
             let turn_over = turn_over.clone();
             std::thread::spawn(move || {
                 let mut conversation = conversation;
                 let mut parser = Parser::new(engine);
+                parser.asked_model = asked_model;
                 let handle = |events: Vec<RunEvent>, outcome: Outcome| {
                     if outcome.failed {
                         failed.store(true, Ordering::Relaxed);
@@ -670,6 +687,9 @@ impl Runner {
 
             for path in system_prompt.iter().chain(&run_settings) {
                 let _ = std::fs::remove_file(path);
+            }
+            if let Some(home) = &agy_home {
+                super::antigravity::remove_home(home);
             }
             // Its tools stop working with it: a call still waiting on another
             // agent gives up (and stops that agent's run).

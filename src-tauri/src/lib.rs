@@ -45,6 +45,10 @@ pub fn run_cli_mode_from_args() -> bool {
             pty::copilot_status::run_cli(rest.first().map(String::as_str));
             true
         }
+        [flag, tool, rest @ ..] if flag == pty::status_line::STATUS_LINE_FLAG && tool == pty::antigravity::TOOL => {
+            pty::antigravity::run_status_line_cli(rest.first().map(String::as_str));
+            true
+        }
         [flag, ..] if flag == pty::status_line::STATUS_LINE_FLAG => {
             pty::status_line::run_status_line_cli();
             true
@@ -502,6 +506,9 @@ pub fn run() {
             commands::agent_hook_commands::copilot_status_line_installed,
             commands::agent_hook_commands::install_copilot_status_line,
             commands::agent_hook_commands::uninstall_copilot_status_line,
+            commands::agent_hook_commands::antigravity_status_line_installed,
+            commands::agent_hook_commands::install_antigravity_status_line,
+            commands::agent_hook_commands::uninstall_antigravity_status_line,
             copilot_quota::copilot_plan_usage,
             companion::plans::companion_plan,
             commands::config_commands::get_config,

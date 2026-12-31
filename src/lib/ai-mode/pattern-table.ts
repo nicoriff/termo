@@ -4,10 +4,24 @@
  * below): add/adjust regexes, don't touch classifier.ts.
  */
 
-export type ToolId = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
+export type ToolId = "claude" | "codex" | "antigravity" | "copilot" | "grok" | "opencode" | "gemini";
 
 /** Every agent CLI Termo knows, in the order they're listed everywhere. */
-export const TOOL_IDS: readonly ToolId[] = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
+export const TOOL_IDS: readonly ToolId[] = ["claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"];
+
+/** The ones their maker replaced: Gemini CLI, by Antigravity CLI. They keep
+ * working where they're installed and aren't offered anywhere else. */
+const LEGACY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(["gemini"]);
+
+/** The agents to list, given which CLIs are here (null: not checked yet). */
+export function listedTools(installed: Record<ToolId, boolean> | null): ToolId[] {
+  return TOOL_IDS.filter((tool) => !LEGACY_TOOLS.has(tool) || installed?.[tool] === true);
+}
+
+/** The command an agent runs as, where it isn't its id. */
+export function toolCommand(tool: ToolId): string {
+  return tool === "antigravity" ? "agy" : tool;
+}
 
 export interface ToolPatternSet {
   tool: ToolId;
@@ -77,6 +91,19 @@ export const TOOL_PATTERNS: ToolPatternSet[] = [
     running: [/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/],
     awaiting: [/\(y\/n\)/i, /\[y\/N\]/, /\bAllow\b/, /\bApprove\b/, /proceed\?/i],
     error: [/\bError\b/, /\bTraceback\b/, /\bfailed\b/i],
+  },
+  // Before Gemini CLI: its models are called gemini-… too.
+  {
+    tool: "antigravity",
+    // From its documentation, not yet tuned against screen captures; its
+    // hooks and status line (see pty/antigravity.rs) are the precise source
+    // and this only fills in without them.
+    confidence: "low",
+    processPathHints: ["/agy", "antigravity"],
+    identity: [/Antigravity CLI/i],
+    running: [/esc to (cancel|interrupt)/i],
+    awaiting: [/Do you want to (run|allow|proceed)/i, /\bAllow once\b/i],
+    error: [/\bAPI error/i],
   },
   {
     tool: "gemini",

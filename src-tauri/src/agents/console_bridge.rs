@@ -368,19 +368,44 @@ pub fn is_console_token(root: &Path, given: &str) -> bool {
 
 // ---- Which agents, and who's busy
 
-/// The agents consoles can reach: turned on and marked for it — and one that
-/// runs commands only when that was allowed as well.
-pub fn available(agents: &[AgentSpec]) -> Vec<&AgentSpec> {
-    agents
-        .iter()
-        .filter(|spec| spec.enabled && spec.collaboration.from_consoles)
-        .filter(|spec| spec.autonomy != Autonomy::Run || spec.collaboration.consoles_may_run)
-        .collect()
+/// The teams shared with consoles, and whether each lets its members that
+/// run commands be reached too. A team's yes covers its members, those added
+/// later as well, so none has to be allowed one by one.
+#[derive(Default)]
+pub struct Shared(HashMap<String, bool>);
+
+impl Shared {
+    pub fn read(root: &Path) -> Self {
+        Self(super::projects::list_in(root).iter().filter_map(Self::entry).collect())
+    }
+
+    pub fn of(team: &super::projects::Project) -> Self {
+        Self(Self::entry(team).into_iter().collect())
+    }
+
+    fn entry(team: &super::projects::Project) -> Option<(String, bool)> {
+        (super::team_chat::personal(team) && team.console_missions).then(|| (team.id.clone(), team.consoles_may_run))
+    }
+
+    /// Whether consoles can reach this agent: it's on, and its team or itself
+    /// allows it — and one that runs commands only when that was allowed as
+    /// well.
+    pub fn lets(&self, spec: &AgentSpec) -> bool {
+        let team = self.0.get(&spec.project_id);
+        let own = spec.collaboration.from_consoles;
+        let may_run = team == Some(&true) || (own && spec.collaboration.consoles_may_run);
+        spec.enabled && (own || team.is_some()) && (spec.autonomy != Autonomy::Run || may_run)
+    }
 }
 
-fn find<'a>(agents: &'a [AgentSpec], wanted: &str) -> Option<&'a AgentSpec> {
+/// The agents consoles can reach.
+pub fn available<'a>(agents: &'a [AgentSpec], shared: &Shared) -> Vec<&'a AgentSpec> {
+    agents.iter().filter(|spec| shared.lets(spec)).collect()
+}
+
+fn find<'a>(agents: &'a [AgentSpec], shared: &Shared, wanted: &str) -> Option<&'a AgentSpec> {
     let wanted = wanted.trim();
-    available(agents)
+    available(agents, shared)
         .into_iter()
         .find(|spec| spec.id == wanted || spec.name.trim().eq_ignore_ascii_case(wanted))
 }
@@ -406,8 +431,8 @@ pub(super) fn clip(text: &str, max: usize) -> String {
 
 /// `list_agents`: who's there, what each does, where it works and whether
 /// it's free now.
-pub fn describe(agents: &[AgentSpec], busy: impl Fn(&str) -> bool) -> String {
-    let lines: Vec<String> = available(agents)
+pub fn describe(agents: &[AgentSpec], shared: &Shared, busy: impl Fn(&str) -> bool) -> String {
+    let lines: Vec<String> = available(agents, shared)
         .into_iter()
         .map(|spec| {
             let about = if spec.description.trim().is_empty() { spec.task.trim() } else { spec.description.trim() };
@@ -418,7 +443,7 @@ pub fn describe(agents: &[AgentSpec], busy: impl Fn(&str) -> bool) -> String {
         })
         .collect();
     if lines.is_empty() {
-        "No agents are available from consoles. The user can make one available in Termo: Agents → edit the agent → Tools → \"Available from consoles\".".into()
+        "No agents are available from consoles. The user can make one available in Termo: Agents → edit the agent → Tools → \"Available from consoles\". For a whole team: the team's Settings → \"Share team with consoles\".".into()
     } else {
         format!(
             "The user's agents in Termo. Each works in its own folder with its own permissions — not in this \
@@ -562,7 +587,7 @@ pub(super) fn wait_on(runner: &Arc<Runner>, root: &Path, spec: &AgentSpec, run_i
 /// `ask_agent`: starts the agent on the request and waits for its answer.
 pub fn ask(hub: &Hub, runner: &Arc<Runner>, root: &Path, agent: &str, request: &str) -> Result<String, String> {
     let agents = store::list_in(root);
-    let spec = find(&agents, agent).ok_or_else(|| not_found(agent))?.clone();
+    let spec = find(&agents, &Shared::read(root), agent).ok_or_else(|| not_found(agent))?.clone();
     let _waiting = Waiting::enter()?;
     let run_id = start(hub, runner, &spec, request)?;
     wait_on(runner, root, &spec, &run_id)
@@ -572,7 +597,7 @@ pub fn ask(hub: &Hub, runner: &Arc<Runner>, root: &Path, agent: &str, request: &
 /// wait for its result again.
 pub fn answer(hub: &Hub, runner: &Arc<Runner>, root: &Path, agent: &str, answer: &str) -> Result<String, String> {
     let agents = store::list_in(root);
-    let spec = find(&agents, agent).ok_or_else(|| not_found(agent))?.clone();
+    let spec = find(&agents, &Shared::read(root), agent).ok_or_else(|| not_found(agent))?.clone();
     if answer.trim().is_empty() {
         return Err("Write the user's answer.".into());
     }
@@ -626,7 +651,7 @@ fn outcome(root: &Path, spec: &AgentSpec, run_id: &str) -> Result<String, String
 /// `start_agent`: starts the agent on the request and returns at once.
 pub fn start_only(hub: &Hub, runner: &Arc<Runner>, root: &Path, agent: &str, request: &str) -> Result<String, String> {
     let agents = store::list_in(root);
-    let spec = find(&agents, agent).ok_or_else(|| not_found(agent))?.clone();
+    let spec = find(&agents, &Shared::read(root), agent).ok_or_else(|| not_found(agent))?.clone();
     start(hub, runner, &spec, request)?;
     Ok(format!("\"{}\" started. Its result shows in Termo, in the agent's runs.", spec.name))
 }
@@ -640,9 +665,11 @@ fn not_found(agent: &str) -> String {
 /// The tools a console sees: the agents' while one is available to consoles,
 /// and the orchestrations' while the user lets consoles start them — none
 /// otherwise, so a shell's CLIs carry nothing until the user offers one.
-pub fn tools_for(agents: &[AgentSpec]) -> Vec<Value> {
-    let mut tools = if available(agents).is_empty() { Vec::new() } else { tools() };
-    if available(agents).iter().any(|agent| !agent.project_id.is_empty()) {
+pub fn tools_for(agents: &[AgentSpec], shared: &Shared) -> Vec<Value> {
+    let reachable = available(agents, shared);
+    let mut tools = if reachable.is_empty() { Vec::new() } else { tools() };
+    // A shared team with nobody to reach is still listed, with what's missing.
+    if !shared.0.is_empty() || reachable.iter().any(|agent| !agent.project_id.is_empty()) {
         tools.extend(super::team_chat::tools());
         tools.extend(super::flow::console::tools());
     }
@@ -656,8 +683,10 @@ pub fn tools_for(agents: &[AgentSpec]) -> Vec<Value> {
 }
 
 /// Whether a console has anything to reach here (see tools_for).
-pub fn anything_offered(agents: &[AgentSpec]) -> bool {
-    !available(agents).is_empty() || console_orchestration::enabled() || console_kanban::enabled()
+pub fn anything_offered(agents: &[AgentSpec], shared: &Shared) -> bool {
+    !available(agents, shared).is_empty()
+        || !shared.0.is_empty()
+        || console_orchestration::enabled() || console_kanban::enabled()
 }
 
 pub fn tools() -> Vec<Value> {
@@ -705,7 +734,7 @@ pub fn call(agents: &Agents, root: &Path, token: &str, name: &str, args: &Value)
             super::flow::console::call(&agents.hub, &agents.runner, token, name, args),
         "list_teams" | "ask_team" | "start_team_mission" | "team_mission_status" | "answer_team_question" =>
             super::team_chat::call(agents, name, args),
-        "list_agents" => Ok(describe(&store::list_in(root), |id| runner.is_running(id))),
+        "list_agents" => Ok(describe(&store::list_in(root), &Shared::read(root), |id| runner.is_running(id))),
         "ask_agent" => ask(hub, runner, root, &text("agent"), &text("request")),
         "answer_agent" => answer(hub, runner, root, &text("agent"), &text("answer")),
         "start_agent" => start_only(hub, runner, root, &text("agent"), &text("request")),
@@ -730,12 +759,18 @@ pub struct Extras {
     pub token: Option<String>,
 }
 
+/// Whether the CLIs' own settings already lead to this Termo. A dev build's
+/// don't: they name the installed one (see `register_global`).
+fn in_its_settings(global: bool) -> bool {
+    global && !cfg!(debug_assertions)
+}
+
 /// The server for a console Termo opens, with a token of its own — none
 /// when no agent is available, the server isn't listening, or the CLI has
 /// it in its own settings already (`global`). The token rides in a file
 /// only this user can read; Codex alone takes it from its environment.
 pub fn launch_extras(tool: &str, root: &Path, global: bool) -> Extras {
-    if global || !webhook::listening() || !anything_offered(&store::list_in(root)) {
+    if in_its_settings(global) || !webhook::listening() || !anything_offered(&store::list_in(root), &Shared::read(root)) {
         return Extras::default();
     }
     let dir = root.join("console-mcp");
@@ -829,7 +864,7 @@ fn copilot_config(url: &str, bearer: &str) -> String {
 /// folder only an administrator can write, naming one of Termo's in every
 /// shell would only make each `gemini` typed there warn about it.
 pub fn shell_extras(root: &Path, global: bool) -> Extras {
-    if global || !webhook::listening() {
+    if in_its_settings(global) || !webhook::listening() {
         return Extras::default();
     }
     let dir = root.join("console-mcp");
@@ -972,7 +1007,7 @@ fn edit_json(path: &Path, server: Option<Value>) -> Result<(), String> {
 pub fn register_global(root: &Path, enable: bool) -> Vec<Registration> {
     set_global(enable);
     let token = token(root);
-    let url = webhook::mcp_url();
+    let url = webhook::installed_mcp_url();
     let bearer = format!("Bearer {token}");
     let mut results = Vec::new();
     let mut record = |engine: &str, target: AgentTarget, work: &dyn Fn() -> Result<(), String>| {
@@ -1000,6 +1035,13 @@ pub fn register_global(root: &Path, enable: bool) -> Vec<Registration> {
         let server =
             enable.then(|| json!({ "httpUrl": url, "headers": { "Authorization": bearer }, "timeout": TOOL_TIMEOUT_SEC * 1000 }));
         edit_json(&home.join(".gemini").join("settings.json"), server)
+    });
+    record("antigravity", AgentTarget::Antigravity, &|| {
+        // It takes a server from its settings only, so they follow the last
+        // Termo started, a dev build too.
+        let server = enable
+            .then(|| json!({ "serverUrl": webhook::mcp_url(), "headers": { "Authorization": bearer }, "timeoutSeconds": TOOL_TIMEOUT_SEC }));
+        edit_json(&home.join(".gemini").join("config").join("mcp_config.json"), server)
     });
     record("codex", AgentTarget::Codex, &|| {
         let codex_home = std::env::var_os("CODEX_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".codex"));
@@ -1072,14 +1114,14 @@ mod tests {
     #[test]
     fn only_agents_marked_and_on_are_reachable() {
         let agents = [agent("Revisor", true, true), agent("Privado", false, true), agent("Pausado", true, false)];
-        let names: Vec<&str> = available(&agents).iter().map(|spec| spec.name.as_str()).collect();
+        let names: Vec<&str> = available(&agents, &Shared::default()).iter().map(|spec| spec.name.as_str()).collect();
         assert_eq!(names, ["Revisor"]);
-        assert!(find(&agents, "revisor").is_some());
-        assert!(find(&agents, "Privado").is_none());
-        let text = describe(&agents, |id| id == "revisor");
+        assert!(find(&agents, &Shared::default(), "revisor").is_some());
+        assert!(find(&agents, &Shared::default(), "Privado").is_none());
+        let text = describe(&agents, &Shared::default(), |id| id == "revisor");
         assert!(text.contains("Revisor (only looks; works in its own folder; busy now)"));
         assert!(!text.contains("Privado"));
-        assert!(describe(&[], |_| false).contains("No agents are available"));
+        assert!(describe(&[], &Shared::default(), |_| false).contains("No agents are available"));
     }
 
     /// One that runs commands needs a second, explicit yes.
@@ -1087,10 +1129,37 @@ mod tests {
     fn an_agent_that_runs_commands_needs_its_own_allowance() {
         let mut runner = agent("Deployer", true, true);
         runner.autonomy = Autonomy::Run;
-        assert!(available(std::slice::from_ref(&runner)).is_empty());
+        assert!(available(std::slice::from_ref(&runner), &Shared::default()).is_empty());
         runner.collaboration.consoles_may_run = true;
-        assert_eq!(available(std::slice::from_ref(&runner)).len(), 1);
-        assert!(describe(std::slice::from_ref(&runner), |_| false).contains("WARNING: can edit files and run commands"));
+        assert_eq!(available(std::slice::from_ref(&runner), &Shared::default()).len(), 1);
+        assert!(describe(std::slice::from_ref(&runner), &Shared::default(), |_| false).contains("WARNING: can edit files and run commands"));
+    }
+
+    /// Sharing the team is enough for its members; commands are its second yes.
+    #[test]
+    fn a_shared_team_opens_its_members() {
+        let mut team = super::super::projects::Project {
+            id: "dev".into(),
+            isolated: true,
+            console_missions: true,
+            ..Default::default()
+        };
+        let member = |name: &str, enabled: bool| AgentSpec { project_id: "dev".into(), ..agent(name, false, enabled) };
+        let mut deployer = member("Deployer", true);
+        deployer.autonomy = Autonomy::Run;
+        // A yes left over from when it was marked by itself isn't one now.
+        deployer.collaboration.consoles_may_run = true;
+        let agents = [member("Lead", true), member("Paused", false), deployer, agent("Outside", false, true)];
+        let names = |shared: &Shared| available(&agents, shared).iter().map(|spec| spec.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&Shared::of(&team)), ["Lead"]);
+        team.consoles_may_run = true;
+        assert_eq!(names(&Shared::of(&team)), ["Lead", "Deployer"]);
+        // An orchestration's or a board's team is never shared.
+        team.kanban_id = "board".into();
+        assert!(names(&Shared::of(&team)).is_empty());
+        team.kanban_id.clear();
+        team.console_missions = false;
+        assert!(names(&Shared::of(&team)).is_empty());
     }
 
     #[test]
@@ -1122,11 +1191,10 @@ mod tests {
         })).unwrap()).unwrap();
         for id in ["lead","QA"] {
             store::save_in(&root, serde_json::from_value(json!({
-                "id":id,"name":id,"projectId":"dev","enabled":true,"autonomy":"read",
-                "collaboration":{"fromConsoles":true}
+                "id":id,"name":id,"projectId":"dev","enabled":true,"autonomy":"read"
             })).unwrap()).unwrap();
         }
-        let shared = tools_for(&store::list_in(&root));
+        let shared = tools_for(&store::list_in(&root), &Shared::read(&root));
         for name in ["plan_team_flow","start_team_flow","control_team_flow","team_flow_status"] {
             assert_eq!(shared.iter().filter(|tool| tool["name"] == name).count(), 1);
         }
@@ -1245,8 +1313,8 @@ mod tests {
     /// its CLIs see no tools.
     #[test]
     fn a_console_sees_no_tools_until_an_agent_is_available() {
-        assert!(tools_for(&[agent("Privado", false, true)]).is_empty());
-        assert_eq!(tools_for(&[agent("Revisor", true, true)]).len(), 4);
+        assert!(tools_for(&[agent("Privado", false, true)], &Shared::default()).is_empty());
+        assert_eq!(tools_for(&[agent("Revisor", true, true)], &Shared::default()).len(), 4);
     }
 
     /// A shell's token is good for as long as the shell, while an agent

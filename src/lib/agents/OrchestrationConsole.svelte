@@ -6,7 +6,7 @@
   import { themeStore } from "$lib/theme/theme-store.svelte";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { agentsStore } from "./agents-store.svelte";
-  import { renderMarkdownLite } from "./markdown-lite";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import RunFailureCard from "./RunFailureCard.svelte";
   import RunNotice from "./RunNotice.svelte";
   import { orchestrationStore } from "./orchestration-store.svelte";
@@ -189,12 +189,12 @@
             {#if line.event.kind === "tool"}
               <span class="step tool"><span class="tool-name">{line.event.tool}</span> {line.event.text}</span>
             {:else if line.event.kind === "text"}
-              <span class="step text">{@html renderMarkdownLite(line.event.text)}</span>
+              <div class="step text"><AgentMarkdown text={line.event.text} /></div>
             {:else if line.event.kind === "result"}
-              <span class="step result">
+              <div class="step result">
                 <span class="label">{t("agents.run.result")}</span>
-                {@html renderMarkdownLite(line.event.text)}
-              </span>
+                <AgentMarkdown text={line.event.text} />
+              </div>
             {:else if line.event.kind === "stderr"}
               <span class="step stderr">{line.event.text}</span>
             {:else if line.event.kind === "started"}
@@ -384,10 +384,6 @@
     min-width: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-
-  .step :global(p) {
-    margin: 0;
   }
 
   .tool-name {

@@ -110,12 +110,13 @@ pub fn available(engine: Engine) -> Vec<ModelOption> {
         Engine::Copilot => return copilot_models(),
         Engine::Grok => return grok_models(),
         Engine::OpenCode => return opencode_models(),
+        Engine::Antigravity => return antigravity_models(),
     };
     let Some(text) = file.and_then(|file| std::fs::read_to_string(file).ok()) else { return Vec::new() };
     match engine {
         Engine::Claude => parse_claude(&text),
         Engine::Codex => parse_codex(&text),
-        Engine::Gemini | Engine::Copilot | Engine::Grok | Engine::OpenCode => Vec::new(),
+        Engine::Gemini | Engine::Copilot | Engine::Grok | Engine::OpenCode | Engine::Antigravity => Vec::new(),
     }
 }
 
@@ -155,6 +156,34 @@ fn grok_models() -> Vec<ModelOption> {
         .and_then(|bin| agent_cli::run(&bin, &["models"]).ok())
         .map(|output| parse_grok(&output))
         .unwrap_or_default()
+}
+
+/// Antigravity CLI tells what the account has: `agy models`. Empty when it
+/// isn't installed or signed in.
+fn antigravity_models() -> Vec<ModelOption> {
+    use crate::marketplace::{agent_cli, model::AgentTarget};
+    agent_cli::locate(AgentTarget::Antigravity, None)
+        .and_then(|bin| agent_cli::run(&bin, &["models"]).ok())
+        .map(|output| parse_antigravity(&output))
+        .unwrap_or_default()
+}
+
+/// One model a line, its id and its name with a tab between. Each comes
+/// once per effort: the ones at the ends go under "others".
+fn parse_antigravity(output: &str) -> Vec<ModelOption> {
+    output
+        .lines()
+        .filter_map(|line| line.trim().split_once('\t'))
+        .map(|(id, name)| (id.trim(), name.trim()))
+        .filter(|(id, _)| super::spec::is_valid_model(id))
+        .map(|(id, name)| ModelOption {
+            id: id.into(),
+            name: name.into(),
+            description: String::new(),
+            main: !id.ends_with("-low") && !id.ends_with("-xhigh"),
+            note: String::new(),
+        })
+        .collect()
 }
 
 /// OpenCode's models: this computer's first (the ones prepared for agents,
@@ -251,6 +280,14 @@ fn parse_grok(output: &str) -> Vec<ModelOption> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn antigravitys_list_is_an_id_and_a_name() {
+        let listed = parse_antigravity("Fetching available models...\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-low\tGemini Neon (Low)\n");
+        let listed: Vec<_> = listed.iter().map(|model| (model.id.as_str(), model.name.as_str(), model.main)).collect();
+        assert_eq!(listed, [("gemini-4-neon-high", "Gemini Neon (High)", true), ("gemini-4-neon-low", "Gemini Neon (Low)", false)]);
+    }
+
 
     /// As `opencode models` printed it with 1.19.
     #[test]

@@ -41,6 +41,8 @@ pub struct ShortcutsConfig {
     pub new_grok_other: Option<String>,
     pub new_opencode_mac: Option<String>,
     pub new_opencode_other: Option<String>,
+    pub new_antigravity_mac: Option<String>,
+    pub new_antigravity_other: Option<String>,
     pub favorite_tab_mac: Option<String>,
     pub favorite_tab_other: Option<String>,
     pub new_window_mac: Option<String>,
@@ -59,6 +61,8 @@ pub struct ShortcutsConfig {
     pub new_kanban_task_other: Option<String>,
     pub toggle_agents_mac: Option<String>,
     pub toggle_agents_other: Option<String>,
+    pub toggle_teams_mac: Option<String>,
+    pub toggle_teams_other: Option<String>,
     pub toggle_orchestration_mac: Option<String>,
     pub toggle_orchestration_other: Option<String>,
     pub cycle_tab_mac: Option<String>,
@@ -186,6 +190,7 @@ pub struct AppConfig {
     pub ai_sound_copilot_enabled: bool,
     pub ai_sound_grok_enabled: bool,
     pub ai_sound_opencode_enabled: bool,
+    pub ai_sound_antigravity_enabled: bool,
     /// Sound played when an agent's console starts waiting on the user /
     /// finishes a turn, per agent so they can be told apart by ear: one of
     /// the ids in src/lib/ai-mode/sounds.ts, or "none".
@@ -201,6 +206,8 @@ pub struct AppConfig {
     pub ai_sound_grok_finished: String,
     pub ai_sound_opencode_awaiting: String,
     pub ai_sound_opencode_finished: String,
+    pub ai_sound_antigravity_awaiting: String,
+    pub ai_sound_antigravity_finished: String,
     /// 0–100.
     pub ai_sound_volume: u8,
     /// App icon badge with the number of sessions waiting on the user.
@@ -385,6 +392,7 @@ impl Default for AppConfig {
             ai_sound_copilot_enabled: true,
             ai_sound_grok_enabled: true,
             ai_sound_opencode_enabled: true,
+            ai_sound_antigravity_enabled: true,
             ai_sound_claude_awaiting: "alert".into(),
             ai_sound_claude_finished: "chime".into(),
             ai_sound_codex_awaiting: "pop".into(),
@@ -398,6 +406,8 @@ impl Default for AppConfig {
             ai_sound_grok_finished: "bell".into(),
             ai_sound_opencode_awaiting: "sonar".into(),
             ai_sound_opencode_finished: "kalimba".into(),
+            ai_sound_antigravity_awaiting: "ping".into(),
+            ai_sound_antigravity_finished: "glass".into(),
             ai_sound_volume: 70,
             ai_dock_badge: true,
             agents_in_activity_bar: true,

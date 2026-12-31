@@ -10,6 +10,7 @@
   import type { MessageKey } from "$lib/i18n/translate";
   import { AUTONOMY_TITLE_KEYS, formatDuration, type AgentTone } from "./agent-spec";
   import { renderMarkdownLite } from "./markdown-lite";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import RunFailureCard from "./RunFailureCard.svelte";
   import PlanningProgress from "./PlanningProgress.svelte";
   import { agentsStore } from "./agents-store.svelte";
@@ -530,37 +531,34 @@
     {#if editable}
       <div class="cell">
         <label class="label" for="agent-engine">{t("agents.orchestration.detail.engine")}</label>
-        <select
+        <SettingDropdown
           id="agent-engine"
-          class="field"
+          width="100%"
           value={agent.engine}
-          onchange={(e) => setEngine(agent, e.currentTarget.value as AgentEngine)}
-        >
-          {#each engines as engine (engine)}
-            <option value={engine}>{ENGINE_NAMES[engine]}</option>
-          {/each}
-          {#if !engines.includes(agent.engine)}
-            <option value={agent.engine}>
-              {t("agents.orchestration.detail.notInstalled", { engine: ENGINE_NAMES[agent.engine] })}
-            </option>
-          {/if}
-        </select>
+          options={[
+            ...engines.map((engine) => ({ value: engine, label: ENGINE_NAMES[engine] })),
+            ...(engines.includes(agent.engine)
+              ? []
+              : [{ value: agent.engine, label: t("agents.orchestration.detail.notInstalled", { engine: ENGINE_NAMES[agent.engine] }) }]),
+          ]}
+          onpick={(engine) => setEngine(agent, engine)}
+        />
       </div>
       <div class="cell">
         <label class="label" for="agent-model">{t("agents.orchestration.detail.model")}</label>
-        <select
+        <SettingDropdown
           id="agent-model"
-          class="field"
+          width="100%"
           value={agent.model}
-          onchange={(e) => setModel(agent, agent.engine, e.currentTarget.value)}
-        >
-          <option value="">{t("agents.orchestration.detail.modelDefault")}</option>
-          {#each modelsOf(catalog, agent.engine) as option (option.id)}
-            <option value={option.id}>
-              {option.name}{option.price ? ` — US$ ${option.price.input} / ${option.price.output}` : ""}
-            </option>
-          {/each}
-        </select>
+          options={[
+            { value: "", label: t("agents.orchestration.detail.modelDefault") },
+            ...modelsOf(catalog, agent.engine).map((option) => ({
+              value: option.id,
+              label: option.name + (option.price ? ` — US$ ${option.price.input} / ${option.price.output}` : ""),
+            })),
+          ]}
+          onpick={(model) => setModel(agent, agent.engine, model)}
+        />
       </div>
     {:else}
       <div class="cell">
@@ -572,16 +570,13 @@
     {#if editable}
       <div class="cell">
         <label class="label" for="agent-autonomy">{t("agents.orchestration.detail.autonomy")}</label>
-        <select
+        <SettingDropdown
           id="agent-autonomy"
-          class="field"
+          width="100%"
           value={agent.autonomy}
-          onchange={(e) => setAgentFields(agent, { autonomy: e.currentTarget.value as AgentAutonomy })}
-        >
-          {#each ["read", "edit", "run"] as const as level (level)}
-            <option value={level}>{t(AUTONOMY_TITLE_KEYS[level])}</option>
-          {/each}
-        </select>
+          options={(["read", "edit", "run"] as const).map((level) => ({ value: level, label: t(AUTONOMY_TITLE_KEYS[level]) }))}
+          onpick={(autonomy) => setAgentFields(agent, { autonomy })}
+        />
         <label class="check">
           <input type="checkbox" checked={agent.web} onchange={(e) => setAgentFields(agent, { web: e.currentTarget.checked })} />
           {t("agents.orchestration.detail.web")}
@@ -684,16 +679,13 @@
       </div>
       <div class="cell">
         <label class="label" for="task-agent">{t("agents.orchestration.detail.assignee")}</label>
-        <select
+        <SettingDropdown
           id="task-agent"
-          class="field"
+          width="100%"
           value={task.agent}
-          onchange={(e) => setTaskFields(task, { agent: e.currentTarget.value })}
-        >
-          {#each plan.agents as option (option.key)}
-            <option value={option.key}>{option.icon || "🤖"} {option.name}</option>
-          {/each}
-        </select>
+          options={plan.agents.map((option) => ({ value: option.key, label: `${option.icon || "🤖"} ${option.name}` }))}
+          onpick={(key) => setTaskFields(task, { agent: key })}
+        />
       </div>
       <div class="cell wide">
         <div class="label">{t("agents.orchestration.detail.dependsOn")}</div>
@@ -792,7 +784,7 @@
     {:else if task.summary}
       <div class="cell wide">
         <div class="label">{t("agents.orchestration.detail.result")}</div>
-        <pre>{task.summary}</pre>
+        <div class="detail-answer"><AgentMarkdown text={task.summary} /></div>
       </div>
     {/if}
 
@@ -930,7 +922,7 @@
               {#if task}<span class="muted small">{task.title}</span>{/if}
             </span>
           </header>
-          <div class="question-text">{@html renderMarkdownLite(question.question)}</div>
+          <div class="question-text"><AgentMarkdown text={question.question} /></div>
           {#if question.options.length > 0}
             <div class="question-options">
               {#each question.options as option (option)}
@@ -1044,7 +1036,7 @@
           {#if orchestration.reporting}
             <p class="writing">✨ {t("agents.orchestration.result.writing")}</p>
           {:else if report}
-            <div class="result-summary">{@html renderMarkdownLite(report.summary)}</div>
+            <div class="result-summary"><AgentMarkdown text={report.summary} /></div>
             {#if report.changes.length + report.issues.length + report.nextSteps.length > 0}
               <div class="result-lists">
                 {#each [{ key: "agents.orchestration.result.changes", items: report.changes, tone: "changes" }, { key: "agents.orchestration.result.issues", items: report.issues, tone: "issues" }, { key: "agents.orchestration.result.nextSteps", items: report.nextSteps, tone: "next" }] as group (group.key)}
@@ -1080,7 +1072,7 @@
                 </summary>
                 <div class="task-answer">
                   {#if task.summary.trim()}
-                    {@html renderMarkdownLite(task.summary)}
+                    <AgentMarkdown text={task.summary} />
                   {:else}
                     <p class="muted small">{t("agents.orchestration.result.noAnswer")}</p>
                   {/if}
@@ -1749,10 +1741,6 @@
     line-height: 1.5;
   }
 
-  .question-text :global(p) {
-    margin: 0 0 6px;
-  }
-
   .question-options {
     display: flex;
     flex-wrap: wrap;
@@ -2044,10 +2032,6 @@
     line-height: 1.5;
   }
 
-  .result-summary :global(p) {
-    margin: 0 0 6px;
-  }
-
   .result-lists {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -2145,8 +2129,12 @@
     overflow-wrap: anywhere;
   }
 
-  .task-answer :global(p) {
-    margin: 0 0 6px;
+  .detail-answer {
+    max-height: 320px;
+    padding: 8px 10px;
+    overflow: auto;
+    border-radius: 5px;
+    background: var(--tabbar-bg, rgba(0, 0, 0, 0.25));
   }
 
   .diagram-frame {

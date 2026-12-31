@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { changesLabel, countChanges, diffNames, groupChanges, markIn, parseNames, splitPath, syncLabel, type ChangedFile } from "./git-summary";
+import { changesLabel, countChanges, diffNames, groupChanges, localName, markIn, parseNames, splitPath, switchable, syncLabel, type ChangedFile } from "./git-summary";
 
 const file = (path: string, staged: ChangedFile["staged"], unstaged: ChangedFile["unstaged"], conflict = false): ChangedFile => ({
   path,
   staged,
   unstaged,
   conflict,
+});
+
+describe("switchable", () => {
+  const branch = (name: string, remote = false, current = false) => ({ name, remote, current });
+
+  it("names a remote's branch as it would be here", () => {
+    expect(localName(branch("origin/feature/a", true))).toBe("feature/a");
+    expect(localName(branch("feature/a"))).toBe("feature/a");
+  });
+
+  it("leaves out the current branch and the remote ones already here", () => {
+    const list = [branch("main", false, true), branch("dev"), branch("origin/main", true), branch("origin/dev", true), branch("origin/new", true)];
+    expect(switchable(list).map((b) => b.name)).toEqual(["dev", "origin/new"]);
+  });
 });
 
 const files = [

@@ -370,7 +370,7 @@ pub fn unify_prompt(files: &[Instructions], lang: Lang, fence: &str) -> String {
     }
     format!(
         "The repository you're in gives its AI coding agents instructions in several files, each read by different agents:
-- AGENTS.md: read by every agent (Codex, Copilot CLI, Grok, Gemini CLI; Claude Code through CLAUDE.md).
+- AGENTS.md: read by every agent (Codex, Antigravity CLI, Copilot CLI, Grok, Gemini CLI; Claude Code through CLAUDE.md).
 - CLAUDE.md: Claude Code only.
 - GEMINI.md: Gemini CLI only.
 - .github/copilot-instructions.md: GitHub Copilot only.

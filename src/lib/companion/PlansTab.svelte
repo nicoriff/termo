@@ -6,7 +6,8 @@
   import { aiStatusStore } from "$lib/ai-mode/ai-status-store.svelte";
   import { planWindowLabel } from "$lib/ai-mode/plan-window-label";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
-  import type { ToolId } from "$lib/ai-mode/pattern-table";
+  import { listedTools, type ToolId } from "$lib/ai-mode/pattern-table";
+  import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { getCopilotPlanUsage } from "$lib/core/copilot-usage-client";
   import { t, i18n } from "$lib/i18n/i18n.svelte";
   import { formatDuration } from "$lib/statusbar/format";
@@ -15,7 +16,7 @@
   import { copilotReading, level, resetTime, windowsOf, type Reading, type WindowUsage } from "./plans";
 
   let { busy = $bindable(false) }: { busy: boolean } = $props();
-  const tools: ToolId[] = ["claude", "codex", "copilot", "gemini", "grok", "opencode"];
+  const tools: ToolId[] = ["claude", "codex", "antigravity", "copilot", "grok", "opencode", "gemini"];
   const interval = 300_000;
   const key = "termo.companion.plans.v1";
   type Readings = Partial<Record<ToolId, Reading>>;
@@ -23,6 +24,8 @@
   let failed = $state<Partial<Record<ToolId, boolean>>>({});
   let now = $state(Date.now());
   let gemini = $state<Reading>();
+  /** Gemini CLI only where it's installed. */
+  const shown = $derived(tools.filter((tool) => listedTools(newTabOptions.agentClis).includes(tool)));
   let active = false;
   let nextReset = Infinity;
 
@@ -71,7 +74,7 @@
     if (busy || !active) return;
     busy = true;
     try {
-      await Promise.all([snapshots(), ...tools.map(tool => update(tool, force))]);
+      await Promise.all([snapshots(), ...shown.map(tool => update(tool, force))]);
       if (active) await snapshots();
     } finally {
       if (active) busy = false;
@@ -122,7 +125,7 @@
     const poll = setInterval(() => void refresh(), interval);
     const stop = aiStatusStore.onStatusChange((_, entry, previous) => {
       if (previous?.status !== "running" || entry.status !== "finished" || busy) return;
-      if (entry.tool === "grok" || entry.tool === "opencode" || entry.tool === "gemini") {
+      if (entry.tool === "grok" || entry.tool === "opencode" || entry.tool === "gemini" || entry.tool === "antigravity") {
         void update(entry.tool, false);
       }
     });
@@ -146,7 +149,7 @@
 </script>
 
 <p class="intro">{t("companion.plans.intro")}</p>
-{#each tools as tool (tool)}
+{#each shown as tool (tool)}
   {@const row = tool === "gemini" && gemini ? gemini : readings[tool]}
   {@const windows = windowsOf(row)}
   {@const local = (tool === "gemini" && !gemini) || tool === "grok" || tool === "opencode"}
@@ -193,7 +196,7 @@
           {/if}
         </div>
       {:else}
-        <p>{busy ? t("companion.plans.loading") : tool === "claude" ? t("companion.plans.claude") : t("companion.plans.unavailable")}</p>
+        <p>{busy ? t("companion.plans.loading") : tool === "claude" ? t("companion.plans.claude") : tool === "antigravity" ? t("companion.plans.antigravity") : t("companion.plans.unavailable")}</p>
       {/each}
       {#if row?.balance != null}<div>{t("companion.plans.credits", { balance: row.balance })}</div>{/if}
       {#if row?.resets != null}<div>{t("companion.plans.resets", { count: row.resets })}</div>{/if}

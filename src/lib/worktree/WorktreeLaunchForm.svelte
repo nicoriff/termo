@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { t } from "$lib/i18n/i18n.svelte";
@@ -129,14 +130,16 @@
     </label>
 
     <div class="row">
-      <label class="field grow">
+      <div class="field grow">
         <span class="label">{t("worktree.base")}</span>
-        <select bind:value={base} aria-label={t("worktree.base")}>
-          {#each repo.branches as name (name)}
-            <option value={name}>{name}</option>
-          {/each}
-        </select>
-      </label>
+        <SettingDropdown
+          width="100%"
+          label={t("worktree.base")}
+          value={base}
+          options={repo.branches.map((name) => ({ value: name, label: name }))}
+          onpick={(name) => (base = name)}
+        />
+      </div>
       <div class="field grow">
         <span class="label">{t("worktree.branch")}</span>
         <span class="preview mono" title={branch}>{branch || "—"}</span>
@@ -248,8 +251,7 @@
     opacity: 0.5;
   }
 
-  input:not([type="checkbox"]),
-  select {
+  input:not([type="checkbox"]) {
     box-sizing: border-box;
     width: 100%;
     padding: 6px 8px;
@@ -262,12 +264,7 @@
     outline: none;
   }
 
-  select option {
-    background: var(--tabbar-active-bg, #1e1e1e);
-  }
-
-  input:focus,
-  select:focus {
+  input:focus {
     border-color: var(--pane-active-border, #3a6df0);
   }
 

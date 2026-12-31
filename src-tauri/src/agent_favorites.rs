@@ -20,7 +20,7 @@ use crate::i18n::{tr, Msg};
 const MAX_FAVORITES: usize = 200;
 /// Longer than any sensible name, short enough for a tab.
 const MAX_NAME_CHARS: usize = 80;
-const TOOLS: &[&str] = &["claude", "codex", "gemini", "copilot", "grok", "opencode"];
+const TOOLS: &[&str] = &["claude", "codex", "gemini", "copilot", "grok", "opencode", "antigravity"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]

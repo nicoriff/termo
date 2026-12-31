@@ -12,9 +12,24 @@ import { Marked, type Tokens } from "marked";
  * Pure (no runes), so it's tested in plain Node.
  */
 export function renderMarkdownDocument(text: string): string {
+  return render(text, false);
+}
+
+/**
+ * What an agent answered, to HTML: the same and as safe, but for an answer
+ * among others. Headings have no ids (two answers may repeat them), its line
+ * breaks stay, only web links are links, and an image is a link to it:
+ * loading one by itself would tell its server the answer was read.
+ */
+export function renderAnswer(text: string): string {
+  return render(text, true);
+}
+
+function render(text: string, answer: boolean): string {
   const slugs = new Map<string, number>();
   const marked = new Marked({
     gfm: true,
+    breaks: answer,
     async: false,
     renderer: {
       html({ text }: Tokens.HTML | Tokens.Tag): string {
@@ -22,15 +37,22 @@ export function renderMarkdownDocument(text: string): string {
       },
       heading({ tokens, depth }: Tokens.Heading): string {
         const inner = this.parser.parseInline(tokens);
+        if (answer) return `<h${depth}>${inner}</h${depth}>\n`;
         const id = uniqueSlug(slugify(plain(inner)), slugs);
         return `<h${depth} id="${id}">${inner}</h${depth}>\n`;
       },
       link({ href, title, tokens }: Tokens.Link): string {
         const inner = this.parser.parseInline(tokens);
         const tip = title ? ` title="${escape(title)}"` : ` title="${escape(href)}"`;
+        if (answer && linkTarget(href).kind !== "web") return `<span${tip}>${inner}</span>`;
         return `<a data-href="${escape(href)}"${tip} tabindex="0" role="link">${inner}</a>`;
       },
       image({ href, title, text }: Tokens.Image): string {
+        if (answer) {
+          const label = escape(text || href);
+          if (linkTarget(href).kind !== "web") return `<span title="${escape(href)}">${label}</span>`;
+          return `<a data-href="${escape(href)}" title="${escape(href)}" tabindex="0" role="link">${label}</a>`;
+        }
         if (!/^(https:|data:image\/)/i.test(href)) {
           return `<span class="md-image-missing" title="${escape(href)}">${escape(text || href)}</span>`;
         }
@@ -40,6 +62,12 @@ export function renderMarkdownDocument(text: string): string {
     },
   });
   return marked.parse(text.replace(/^﻿/, "")) as string;
+}
+
+/** An answer in one run of plain text, for a line or two of preview. */
+export function plainAnswer(text: string): string {
+  const html = renderAnswer(text).replace(/<\/t[hd]>/g, " · ").replace(/<(?:br|hr|\/(?:p|li|h\d|tr|pre|blockquote))>/g, " ");
+  return plain(html).replace(/(?: · )+(?=\s*$)/, "").replace(/\s+/g, " ").trim();
 }
 
 /** Where a link in the document goes: within it, the web, or another file

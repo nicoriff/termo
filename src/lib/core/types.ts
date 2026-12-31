@@ -32,6 +32,8 @@ export interface ShortcutsConfig {
   new_grok_other: string | null;
   new_opencode_mac: string | null;
   new_opencode_other: string | null;
+  new_antigravity_mac: string | null;
+  new_antigravity_other: string | null;
   favorite_tab_mac: string | null;
   favorite_tab_other: string | null;
   new_window_mac: string | null;
@@ -50,6 +52,8 @@ export interface ShortcutsConfig {
   new_kanban_task_other: string | null;
   toggle_agents_mac: string | null;
   toggle_agents_other: string | null;
+  toggle_teams_mac: string | null;
+  toggle_teams_other: string | null;
   toggle_orchestration_mac: string | null;
   toggle_orchestration_other: string | null;
   cycle_tab_mac: string | null;
@@ -125,6 +129,7 @@ export interface AppConfig {
   ai_sound_copilot_enabled: boolean;
   ai_sound_grok_enabled: boolean;
   ai_sound_opencode_enabled?: boolean;
+  ai_sound_antigravity_enabled?: boolean;
   ai_sound_claude_awaiting: string;
   ai_sound_claude_finished: string;
   ai_sound_codex_awaiting: string;
@@ -137,6 +142,8 @@ export interface AppConfig {
   ai_sound_grok_finished: string;
   ai_sound_opencode_awaiting?: string;
   ai_sound_opencode_finished?: string;
+  ai_sound_antigravity_awaiting?: string;
+  ai_sound_antigravity_finished?: string;
   ai_sound_volume: number;
   ai_dock_badge: boolean;
   agents_in_activity_bar: boolean;

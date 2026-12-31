@@ -249,6 +249,36 @@ fn codex(result: &Value) -> Option<Value> {
     )
 }
 
+// `agy usage` is a command of the CLI's own: no model is asked, and it
+// spends nothing. It has no quotas for whoever uses an API key.
+const ANTIGRAVITY_USAGE: &[&str] = &["usage", "--json"];
+
+fn antigravity(usage: &Value) -> Option<Value> {
+    let groups = usage["command"]["data"]["groups"].as_array()?;
+    let mut windows = Vec::new();
+    for group in groups {
+        let buckets = group["buckets"].as_array().into_iter().flatten();
+        let mut of_group: Vec<Value> = buckets
+            .filter(|bucket| bucket["disabled"] != true)
+            .filter_map(|bucket| {
+                let left = bucket["remaining_fraction"].as_f64()?;
+                let resets = bucket["reset_time"]
+                    .as_str()
+                    .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+                    .map(|at| at.timestamp());
+                let length = bucket["window"].as_str().or(bucket["id"].as_str()).unwrap_or_default();
+                // Rounded: 1 - 0.9378 has a long tail.
+                let used = ((1.0 - left.clamp(0.0, 1.0)) * 1000.0).round() / 10.0;
+                Some(json!({"percentage":used, "windowMinutes":crate::pty::antigravity::window_minutes(length),
+                    "resetsAt":resets, "label":group["name"].as_str()}))
+            })
+            .collect();
+        of_group.sort_by_key(|window| window["windowMinutes"].as_i64().unwrap_or(i64::MAX));
+        windows.extend(of_group);
+    }
+    (!windows.is_empty()).then(|| json!({"windows":windows}))
+}
+
 fn local(tool: &str) -> Option<Value> {
     use super::sources::{gemini, grok};
     let files = if tool == "gemini" {
@@ -300,6 +330,7 @@ pub async fn companion_plan(app: tauri::AppHandle, tool: String) -> Option<Value
         }
         "codex" => codex(&query("codex", &["app-server"])?),
         "claude" => claude_plan(),
+        "antigravity" => antigravity(&query("agy", ANTIGRAVITY_USAGE)?),
         "gemini" | "grok" => local(&tool),
         "opencode" => opencode(),
         _ => None,
@@ -347,6 +378,34 @@ mod tests {
         assert!(!data.to_string().contains("private"));
         // An API key has no plan limits.
         assert!(claude(&json!({"rate_limits_available":false,"rate_limits":null})).is_none());
+    }
+
+    /// As `agy usage --json` answered (1.6.7).
+    #[test]
+    fn antigravitys_two_groups_have_their_own_windows() {
+        let usage = json!({"response":"private","command":{"name":"usage","data":{"groups":[
+            {"name":"Gemini Models","buckets":[
+                {"id":"gemini-weekly","window":"weekly","remaining_fraction":0.9378,"reset_time":"2027-01-07T13:35:32Z"},
+                {"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"2026-12-31T18:35:32Z"}]},
+            {"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":0.5}]}]}}});
+        let data = antigravity(&usage).unwrap();
+        let read = |at: usize| {
+            let w = &data["windows"][at];
+            (w["percentage"].as_f64(), w["windowMinutes"].as_i64(), w["resetsAt"].as_i64(), w["label"].as_str())
+        };
+        assert_eq!(read(0), (Some(0.0), Some(300), Some(1798742132), Some("Gemini Models")));
+        assert_eq!(read(1), (Some(6.2), Some(10080), Some(1799328932), Some("Gemini Models")));
+        assert_eq!(read(2), (Some(50.0), Some(10080), None, Some("Claude and GPT models")));
+        assert!(!data.to_string().contains("private"));
+        assert!(antigravity(&json!({"response":"Please sign in"})).is_none());
+    }
+
+    #[test]
+    #[ignore = "requires a signed-in local Antigravity CLI installation"]
+    fn reads_the_antigravity_quotas_without_a_session() {
+        let started = std::time::Instant::now();
+        let data = antigravity(&query("agy", ANTIGRAVITY_USAGE).expect("agy usage")).expect("quotas");
+        println!("{:?} {data}", started.elapsed());
     }
 
     #[test]

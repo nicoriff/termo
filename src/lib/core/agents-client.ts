@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 /** Mirrors src-tauri/src/agents/spec.rs. */
-export type AgentEngine = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
+export type AgentEngine = "claude" | "codex" | "antigravity" | "copilot" | "grok" | "opencode" | "gemini";
 export type AgentAutonomy = "read" | "edit" | "run";
 /** When an agent that may ask the user does (AskLevel in spec.rs). */
 export type AskLevel = "never" | "essential" | "unsure";
@@ -175,7 +175,10 @@ export interface Project {
   workDir: string;
   /** A team: its agents only talk among themselves and share its own board. */
   isolated: boolean;
+  /** Shared with consoles: covers every member that is on. */
   consoleMissions?: boolean;
+  /** With it shared, the members that run commands too. */
+  consolesMayRun?: boolean;
   swarm?: boolean;
   /** The agent "Run project" starts. */
   entryAgentId: string;
@@ -190,6 +193,8 @@ export interface Project {
 
 export interface ProjectStats {
   runsToday: number;
+  /** The ones that started on their own: what `maxRunsPerDay` caps. */
+  automaticToday: number;
   costToday: number;
   costWeek: number;
   maxRunsPerDay: number;

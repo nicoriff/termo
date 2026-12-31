@@ -35,6 +35,8 @@ pub fn config_file(target: AgentTarget) -> Option<PathBuf> {
         // Its `mcp` object. Under XDG's config folder on every system,
         // Windows included (`opencode debug paths`).
         AgentTarget::OpenCode => opencode_config_dir(&home).join("opencode.json"),
+        // Shared with the Antigravity app and IDE.
+        AgentTarget::Antigravity => home.join(".gemini").join("config").join("mcp_config.json"),
     })
 }
 
@@ -111,6 +113,7 @@ impl Installed {
             AgentTarget::Copilot,
             AgentTarget::Grok,
             AgentTarget::OpenCode,
+            AgentTarget::Antigravity,
         ];
         Installed {
             by_target: targets.into_iter().map(|target| (target, names(target))).collect(),
@@ -156,15 +159,15 @@ impl Owners {
     }
 
     pub fn get(&self, target: AgentTarget, name: &str) -> Option<&str> {
-        self.agents.get(target.binary_stem())?.get(name).map(String::as_str)
+        self.agents.get(target.id())?.get(name).map(String::as_str)
     }
 
     pub fn set(&mut self, target: AgentTarget, name: &str, id: &str) {
-        self.agents.entry(target.binary_stem().to_string()).or_default().insert(name.to_string(), id.to_string());
+        self.agents.entry(target.id().to_string()).or_default().insert(name.to_string(), id.to_string());
     }
 
     pub fn remove(&mut self, target: AgentTarget, name: &str) {
-        if let Some(names) = self.agents.get_mut(target.binary_stem()) {
+        if let Some(names) = self.agents.get_mut(target.id()) {
             names.remove(name);
         }
     }

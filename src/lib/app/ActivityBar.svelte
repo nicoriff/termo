@@ -34,6 +34,7 @@
   const keys = (action: ShortcutAction) => formatKeybindingLabel(appConfigStore.getEffectiveShortcut(action), isMac);
   const localHint = $derived(`${t("agents.sections.local")} (${keys("toggleAgents")})`);
   const orchestrationHint = $derived(`${t("agents.sections.orchestration")} (${keys("toggleOrchestration")})`);
+  const teamsHint = $derived(`${t("agents.teams.title")} (${keys("toggleTeams")})`);
   const explorerHint = $derived(`${t("explorer.toggle")} (${keys("toggleExplorer")})`);
   const gitHint = $derived(`${t("git.title")} (${keys("toggleGit")})`);
   const harnessHint = $derived(`${t("harness.title")} (${keys("toggleHarness")})`);
@@ -189,8 +190,8 @@ ${t("sidePanel.dragHint")}`;
       class="activity-item"
       class:active={agentsStore.teamsOpen}
       class:folded={!agentsStore.teamsOpen && sidePanelStore.has("teams")}
-      title={withDragHint(t("agents.teams.title"))}
-      aria-label={t("agents.teams.title")}
+      title={withDragHint(teamsHint)}
+      aria-label={teamsHint}
       aria-pressed={agentsStore.teamsOpen}
       onclick={() => activate("teams")}
       onpointerdown={(e) => startSectionDrag(e, "teams", t("agents.teams.title"))}

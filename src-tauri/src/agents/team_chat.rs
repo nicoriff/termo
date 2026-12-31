@@ -30,7 +30,8 @@ fn unavailable() -> String {
     tr(Msg::TeamUnavailable)
 }
 
-fn personal(p: &Project) -> bool {
+/// One of the user's own teams, not an orchestration's or a board's.
+pub(super) fn personal(p: &Project) -> bool {
     p.isolated && p.orchestration_id.is_empty() && p.kanban_id.is_empty()
 }
 
@@ -40,14 +41,14 @@ fn project(root: &Path, id: &str, console: bool) -> Result<Project, String> {
         .ok_or_else(unavailable)
 }
 
-fn permitted(member: &AgentSpec) -> bool {
-    !bridge::available(std::slice::from_ref(member)).is_empty()
+fn permitted(team: &Project, member: &AgentSpec) -> bool {
+    bridge::Shared::of(team).lets(member)
 }
 
 pub fn authorize_member(root: &Path, team: &str, member: &AgentSpec) -> Result<(), String> {
-    project(root, team, true)?;
+    let shared = project(root, team, true)?;
     let current = store::get_in(root, &member.id).ok_or_else(unavailable)?;
-    if member.project_id != team || member != &current || !permitted(member) {
+    if member.project_id != team || member != &current || !permitted(&shared, member) {
         return Err(unavailable());
     }
     Ok(())
@@ -57,7 +58,7 @@ fn eligible(team: &Project, members: &[AgentSpec]) -> bool {
     members
         .iter()
         .any(|m| m.id == team.entry_agent_id && m.enabled)
-        && members.iter().filter(|m| m.enabled).all(permitted)
+        && members.iter().filter(|m| m.enabled).all(|m| permitted(team, m))
 }
 
 fn validate(message: &str) -> Result<(), String> {
@@ -102,7 +103,7 @@ pub fn send(agents: &Agents, request: Request, console: bool) -> Result<Vec<Deli
         .into_iter()
         .filter(|m| m.enabled && (broadcast || &m.id == target))
         .collect();
-    if recipients.is_empty() || (console && !recipients.iter().all(permitted)) {
+    if recipients.is_empty() || (console && !recipients.iter().all(|m| permitted(&team, m))) {
         return Err(unavailable());
     }
     let chat = TeamChat {
@@ -146,6 +147,13 @@ pub fn send(agents: &Agents, request: Request, console: bool) -> Result<Vec<Deli
         .collect())
 }
 
+/// For a console's agent to pass on, instead of a list with nothing in it.
+/// The names are the interface's, in both its languages.
+const NONE_SHARED: &str = "No team is shared with consoles. The user can share one in Termo: in the team's settings, turn on \
+\"Share team with consoles\" (\"Compartir equipo con las consolas\").";
+const RUNS_COMMANDS: &str = "It runs commands: the user can allow that in the team's settings, with \"Include members that run \
+commands\" (\"Incluir a los miembros que ejecutan comandos\").";
+
 pub fn tools() -> Vec<Value> {
     let team = json!({"type":"string","description":"Exact team ID returned by list_teams."});
     vec![
@@ -172,16 +180,20 @@ pub fn call(agents: &Agents, name: &str, args: &Value) -> Result<String, String>
             .filter(|p| personal(p) && p.console_missions)
         {
             let members = projects::agents_of(root, &team.id);
-            let allowed = bridge::available(&members);
-            if allowed.is_empty() {
-                continue;
-            }
-            let list: Vec<_> = allowed.iter().map(|m| json!({
+            let shared = bridge::Shared::of(&team);
+            let list: Vec<_> = bridge::available(&members, &shared).iter().map(|m| json!({
                 "id":m.id,"name":m.name,"entry":m.id == team.entry_agent_id,
                 "permissions":bridge::autonomy_word(m.autonomy),"busy":agents.runner.is_running(&m.id)
             })).collect();
-            teams.push(json!({"team":team.id,"name":team.name,"members":list,
-                "missions":eligible(&team,&members),"flows":eligible(&team,&members),"broadcast":members.iter().filter(|m|m.enabled).all(permitted)}));
+            // Said, so the console can tell the user what to change.
+            let missing: Vec<_> = members.iter().filter(|m| !shared.lets(m)).map(|m| json!({
+                "name":m.name,"why":if m.enabled { RUNS_COMMANDS } else { "Paused: the user can turn it on in Termo." }
+            })).collect();
+            teams.push(json!({"team":&team.id,"name":&team.name,"members":list,"unavailable":missing,
+                "missions":eligible(&team,&members),"flows":eligible(&team,&members),"broadcast":members.iter().filter(|m|m.enabled).all(|m| permitted(&team, m))}));
+        }
+        if teams.is_empty() {
+            return Ok(NONE_SHARED.into());
         }
         return Ok(Value::Array(teams).to_string());
     }
@@ -192,7 +204,7 @@ pub fn call(agents: &Agents, name: &str, args: &Value) -> Result<String, String>
         let deliveries = send(
             agents,
             Request {
-                team: team.id,
+                team: team.id.clone(),
                 member: text("member").into(),
                 message: text("message").into(),
             },
@@ -202,7 +214,7 @@ pub fn call(agents: &Agents, name: &str, args: &Value) -> Result<String, String>
         for item in deliveries {
             let member = members
                 .iter()
-                .find(|m| m.id == item.agent_id && permitted(m))
+                .find(|m| m.id == item.agent_id && permitted(&team, m))
                 .ok_or_else(unavailable)?;
             let answer = match item.run {
                 Some(run) => {
@@ -247,7 +259,7 @@ pub fn call(agents: &Agents, name: &str, args: &Value) -> Result<String, String>
             }
             let visible = runs
                 .iter()
-                .filter(|r| members.iter().any(|m| m.id == r.agent_id && permitted(m)));
+                .filter(|r| members.iter().any(|m| m.id == r.agent_id && permitted(&team, m)));
             if name == "answer_team_question" {
                 validate(text("answer"))?;
                 let question = visible
@@ -309,42 +321,43 @@ mod tests {
             enabled: true,
             ..Default::default()
         };
-        agent.collaboration.from_consoles = true;
+        agent.collaboration.from_consoles = false;
         store::save_in(&root, agent).unwrap();
         let saved = store::get_in(&root, "a").unwrap();
         assert!(authorize_member(&root, "team", &saved).is_err());
         p.console_missions = true;
-        projects::save_in(&root, p).unwrap();
+        projects::save_in(&root, p.clone()).unwrap();
         assert!(authorize_member(&root, "team", &saved).is_ok());
-        let mut revoked = saved.clone();
-        revoked.collaboration.from_consoles = false;
-        store::save_in(&root, revoked).unwrap();
+        p.console_missions = false;
+        projects::save_in(&root, p).unwrap();
         assert!(authorize_member(&root, "team", &saved).is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn every_active_member_needs_console_permission() {
-        let p = Project {
+        let mut p = Project {
+            id: "team".into(),
+            isolated: true,
+            console_missions: true,
             entry_agent_id: "lead".into(),
             ..Default::default()
         };
         let mut lead = AgentSpec {
             id: "lead".into(),
+            project_id: "team".into(),
             enabled: true,
             ..Default::default()
         };
-        lead.collaboration.from_consoles = true;
-        let mut peer = AgentSpec {
+        let peer = AgentSpec {
             id: "peer".into(),
+            project_id: "team".into(),
             enabled: true,
             autonomy: Autonomy::Run,
             ..Default::default()
         };
         assert!(!eligible(&p, &[lead.clone(), peer.clone()]));
-        peer.collaboration.from_consoles = true;
-        assert!(!eligible(&p, &[lead.clone(), peer.clone()]));
-        peer.collaboration.consoles_may_run = true;
+        p.consoles_may_run = true;
         assert!(eligible(&p, &[lead.clone(), peer.clone()]));
         lead.enabled = false;
         assert!(!eligible(&p, &[lead, peer]));

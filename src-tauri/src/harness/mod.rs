@@ -12,6 +12,7 @@ pub mod codex;
 pub mod copilot;
 pub mod detect;
 pub mod external;
+pub mod antigravity;
 pub mod gemini;
 pub mod guard;
 pub mod instructions;

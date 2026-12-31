@@ -59,11 +59,11 @@ fn snapshot_from(input: &str) -> Option<StatusSnapshot> {
     })
 }
 
-fn hex_encode(text: &str) -> String {
+pub(super) fn hex_encode(text: &str) -> String {
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn hex_decode(hex: &str) -> Option<String> {
+pub(super) fn hex_decode(hex: &str) -> Option<String> {
     if hex.len() % 2 != 0 {
         return None;
     }
@@ -76,7 +76,7 @@ fn hex_decode(hex: &str) -> Option<String> {
 
 /// The executable as the platform shell takes it: cmd.exe on Windows,
 /// /bin/sh elsewhere.
-fn quote_for_shell(exe: &Path) -> String {
+pub(super) fn quote_for_shell(exe: &Path) -> String {
     let path = exe.to_string_lossy();
     if cfg!(windows) {
         format!("\"{path}\"")
@@ -180,7 +180,7 @@ pub fn run_cli(wrapped_hex: Option<&str>) {
     }
 }
 
-fn run_wrapped(command: &str, input: &str) {
+pub(super) fn run_wrapped(command: &str, input: &str) {
     // Copilot expands a leading `~` itself; the shell below won't on Windows.
     let command = match (command.strip_prefix('~'), dirs::home_dir()) {
         (Some(rest), Some(home)) if rest.is_empty() || rest.starts_with(['/', '\\']) => {

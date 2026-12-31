@@ -2,6 +2,9 @@
   import { swarmTasks, type SwarmTask, agentConversation, projectRuns, type AgentSpec, type RunRecord } from "$lib/core/agents-client";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { t } from "$lib/i18n/i18n.svelte";
+  import { plainAnswer } from "$lib/markdown-view/markdown-render";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import { runDisplay } from "./team-display";
   import { agentsStore } from "./agents-store.svelte";
   import { TRIGGER_KEYS, formatDuration } from "./agent-spec";
@@ -95,7 +98,7 @@
         {#if run.costUsd != null} · US$ {run.costUsd.toFixed(2)}{/if}
       </span>
       {#if active ? signal.activity : run.summary}
-        <span class="summary" class:signal-text={active}>{active ? signal.activity : run.summary}</span>
+        <span class="summary" class:signal-text={active}>{active ? signal.activity : plainAnswer(run.summary)}</span>
       {/if}
     </button>
     {#if node.children.length}
@@ -111,11 +114,16 @@
 {#if listError || flowError}<p role="alert">{listError || flowError}</p>{/if}
 {#if selected?.mission && flow}
   <div class="picker">
-    <select aria-label={t("agents.teams.select")} value={selected.id} onchange={(event) => (missionId = event.currentTarget.value)}>
-      {#each roots ?? [] as root (root.id)}
-        <option value={root.id}>{new Date(root.startedAt).toLocaleString()} · {root.mission?.objective.slice(0, 90)}</option>
-      {/each}
-    </select>
+    <SettingDropdown
+      grow
+      label={t("agents.teams.select")}
+      value={selected.id}
+      options={(roots ?? []).map((root) => ({
+        value: root.id,
+        label: `${new Date(root.startedAt).toLocaleString()} · ${root.mission?.objective.slice(0, 90)}`,
+      }))}
+      onpick={(id) => (missionId = id)}
+    />
     <button onclick={() => reuse(selected?.mission?.objective ?? "")}>{t("agents.teams.reuse")}</button>
   </div>
   <p class="goal">{selected.mission.objective}</p>
@@ -132,7 +140,11 @@
             </span>
             {task.title}
           </summary>
-          <p class="goal">{task.result ?? (task.agentId ? t("agents.teams.working") : t("agents.teams.unassigned"))}</p>
+          {#if task.result}
+            <AgentMarkdown text={task.result} />
+          {:else}
+            <p class="goal">{task.agentId ? t("agents.teams.working") : t("agents.teams.unassigned")}</p>
+          {/if}
         </details>
       {/each}
     </section>
@@ -148,8 +160,7 @@
   summary { cursor: pointer; }
   summary .meta { margin-right: 8px; }
   .picker, .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .picker select { flex: 1; min-width: 140px; background: var(--terminal-bg, #232323); }
-  button:not(.team-signal), select {
+  button:not(.team-signal) {
     background: transparent;
     color: inherit;
     font: inherit;

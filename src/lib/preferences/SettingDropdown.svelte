@@ -1,16 +1,23 @@
-<script lang="ts">
+<script lang="ts" generics="T extends string">
   import { tick } from "svelte";
   import { placePanel, type PanelPlacement } from "./dropdown-placement";
 
   /**
-   * The combo used by Preferences rows. A native <select> can't be styled to
+   * Termo's combo, everywhere one is needed. A native <select> can't be styled to
    * match the rest of the app, so this reproduces one: same look as
    * FontPicker's trigger and panel, and the keyboard behaviour a select has
-   * (arrows open and move, Enter/Space pick, Escape closes, Tab leaves).
+   * (arrows open and move, typing jumps, Enter/Space pick, Escape closes,
+   * Tab leaves). RichSelect is the one whose options explain themselves.
    */
   interface DropdownOption {
-    value: string;
+    value: T;
     label: string;
+    /** Can't be picked: shown for what it says. */
+    disabled?: boolean;
+    /** Said on hover. */
+    title?: string;
+    /** The heading it goes under, said once above the first of its group. */
+    group?: string;
   }
 
   let {
@@ -20,17 +27,30 @@
     onopen,
     disabled = false,
     width,
+    grow = false,
+    pill = false,
+    id,
+    placeholder,
     labelledby,
     label,
   }: {
     options: DropdownOption[];
-    value: string;
-    onpick: (value: string) => void;
+    value: T | "";
+    onpick: (value: T) => void;
     /** Called when the panel opens — for lists that may have changed since. */
     onopen?: () => void;
     disabled?: boolean;
-    /** Any CSS width, where the row's 180px doesn't suit (a dialog's field). */
+    /** Any CSS width, where the row's 180px doesn't suit (a dialog's field);
+     * "auto" takes what the label needs. */
     width?: string;
+    /** Takes the room left in its row. */
+    grow?: boolean;
+    /** Rounded and smaller, among chips. */
+    pill?: boolean;
+    /** The trigger's id, for a `<label for>`. */
+    id?: string;
+    /** What it says while nothing is picked; without one, the first option. */
+    placeholder?: string;
     /** The id of the text that names it, when that isn't beside it in a row. */
     labelledby?: string;
     /** Its accessible name, when no visible text names it. */
@@ -43,12 +63,18 @@
   let panelEl: HTMLDivElement | undefined = $state();
   let placement = $state<PanelPlacement | null>(null);
 
-  const current = $derived(options.find((option) => option.value === value) ?? options[0]);
+  const current = $derived(options.find((option) => option.value === value) ?? (placeholder === undefined ? options[0] : undefined));
 
   /** The panel's own cap, and roughly what one row takes (padding, text,
    * the gap between rows) — to know whether it fits below before it's drawn. */
   const MAX_PANEL_HEIGHT = 240;
-  const ROW_HEIGHT = 31;
+  const ROW_HEIGHT = 32;
+  /** Letters typed closer than this make one word to look for. */
+  const TYPING_MS = 700;
+  let typed = "";
+  let typedAt = 0;
+  /** Moves the panel from where it was drawn to where it belongs. */
+  let shift = $state("");
 
   function toggle() {
     open = !open;
@@ -59,16 +85,69 @@
         options.findIndex((option) => option.value === value),
       );
       if (triggerEl) {
-        const wanted = Math.min(MAX_PANEL_HEIGHT, options.length * ROW_HEIGHT + 8);
+        const groups = new Set(options.map((option) => option.group).filter(Boolean)).size;
+        const wanted = Math.min(MAX_PANEL_HEIGHT, (options.length + groups) * ROW_HEIGHT + 10);
         placement = placePanel(triggerEl.getBoundingClientRect(), window.innerHeight, wanted);
       }
       // The current pick in view, not scrolled off the bottom of a long list.
-      void tick().then(() => scrollToRow(highlighted));
+      shift = "";
+      typed = "";
+      void tick().then(() => {
+        settle();
+        scrollToRow(highlighted);
+      });
     }
   }
 
+  /** Long options make the panel wider than its trigger: kept inside the
+   * window. And an ancestor with a transform of its own takes `fixed` as
+   * relative to it: put back where it was meant to be. */
+  function settle() {
+    if (!panelEl || !placement) return;
+    const drawn = panelEl.getBoundingClientRect();
+    const left = Math.max(8, Math.min(placement.left, window.innerWidth - drawn.width - 8));
+    const top = placement.top ?? window.innerHeight - (placement.bottom ?? 0) - drawn.height;
+    const [x, y] = [Math.round(left - drawn.left), Math.round(top - drawn.top)];
+    if (x || y) shift = `${x}px ${y}px`;
+  }
+
+  /** The next option that can be picked, `step` rows away and beyond. */
+  function move(step: 1 | -1) {
+    for (let i = 0, index = highlighted; i < options.length; i++) {
+      index = (index + step + options.length) % options.length;
+      if (options[index].disabled) continue;
+      highlighted = index;
+      break;
+    }
+    scrollToRow(highlighted);
+  }
+
+  /** To the option that starts with what's being typed; the same letter
+   * again goes through the ones that start with it. */
+  function find(key: string) {
+    const now = Date.now();
+    typed = now - typedAt < TYPING_MS ? typed + key.toLocaleLowerCase() : key.toLocaleLowerCase();
+    typedAt = now;
+    const word = [...typed].every((letter) => letter === typed[0]) ? typed[0] : typed;
+    const from = word.length === 1 ? highlighted + 1 : highlighted;
+    for (let i = 0; i < options.length; i++) {
+      const index = (from + i) % options.length;
+      // Past the icon some of them start with.
+      const text = options[index].label.toLocaleLowerCase().replace(/^[^\p{L}\p{N}]+/u, "");
+      if (options[index].disabled || !text.startsWith(word)) continue;
+      highlighted = index;
+      scrollToRow(index);
+      return;
+    }
+  }
+
+  /** By the panel's own scroll: scrollIntoView could move what's around it
+   * too, and that closes it. */
   function scrollToRow(index: number) {
-    panelEl?.children[index]?.scrollIntoView({ block: "nearest" });
+    const row = panelEl?.querySelectorAll<HTMLElement>('[role="option"]')[index];
+    if (!panelEl || !row) return;
+    const end = row.offsetTop + row.offsetHeight + 4 - panelEl.clientHeight;
+    panelEl.scrollTop = Math.max(end, Math.min(panelEl.scrollTop, row.offsetTop - 4));
   }
 
   // The panel is placed against the window, not the page: once the page
@@ -94,8 +173,9 @@
     triggerEl?.focus();
   }
 
-  function pick(next: string) {
-    if (next !== value) onpick(next);
+  function pick(option: DropdownOption) {
+    if (option.disabled) return;
+    if (option.value !== value) onpick(option.value);
     close();
   }
 
@@ -112,16 +192,16 @@
       event.stopPropagation();
       close();
     } else if (event.key === "ArrowDown") {
-      highlighted = (highlighted + 1) % options.length;
-      scrollToRow(highlighted);
+      move(1);
     } else if (event.key === "ArrowUp") {
-      highlighted = (highlighted - 1 + options.length) % options.length;
-      scrollToRow(highlighted);
+      move(-1);
     } else if (event.key === "Enter" || event.key === " ") {
-      if (options[highlighted]) pick(options[highlighted].value);
+      if (options[highlighted]) pick(options[highlighted]);
     } else if (event.key === "Tab") {
       open = false;
       return;
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      find(event.key);
     } else {
       return;
     }
@@ -129,9 +209,15 @@
   }
 </script>
 
-<div class="dropdown" style:width>
+<div
+  class="dropdown"
+  class:pill
+  style:width={grow ? "auto" : width}
+  style:flex={grow ? "1 1 140px" : width ? "0 1 auto" : undefined}
+>
   <button
     bind:this={triggerEl}
+    {id}
     class="dropdown-trigger"
     class:open
     type="button"
@@ -142,8 +228,9 @@
     aria-label={label}
     aria-haspopup="listbox"
     aria-expanded={open}
+    title={current?.title}
   >
-    <span>{current?.label ?? ""}</span>
+    <span>{current?.label ?? placeholder ?? ""}</span>
     <svg viewBox="0 0 10 6" width="9" height="6">
       <path d="M0 0l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1" />
     </svg>
@@ -157,20 +244,28 @@
       role="listbox"
       bind:this={panelEl}
       style:left={placement ? `${placement.left}px` : undefined}
-      style:width={placement ? `${placement.width}px` : undefined}
+      style:min-width={placement ? `${placement.width}px` : undefined}
+      style:translate={shift || undefined}
       style:top={placement?.top !== undefined ? `${placement.top}px` : undefined}
       style:bottom={placement?.bottom !== undefined ? `${placement.bottom}px` : undefined}
       style:max-height={placement ? `${placement.maxHeight}px` : undefined}
     >
       {#each options as option, index (option.value)}
+        {#if option.group && option.group !== options[index - 1]?.group}
+          <div class="dropdown-group" role="presentation">{option.group}</div>
+        {/if}
         <button
+          type="button"
+          tabindex="-1"
           class="dropdown-item"
           class:selected={option.value === value}
           class:highlighted={index === highlighted}
           role="option"
           aria-selected={option.value === value}
+          disabled={option.disabled}
+          title={option.title}
           onmouseenter={() => (highlighted = index)}
-          onclick={() => pick(option.value)}
+          onclick={() => pick(option)}
         >
           <span>{option.label}</span>
           {#if option.value === value}
@@ -188,7 +283,13 @@
   .dropdown {
     position: relative;
     width: 180px;
+    min-width: 0;
+    max-width: 100%;
     flex-shrink: 0;
+  }
+
+  .pill {
+    max-width: min(210px, 100%);
   }
 
   /* Same look as FontPicker's trigger and panel, so every combo matches. */
@@ -198,6 +299,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    box-sizing: border-box;
+    font: inherit;
     font-size: 12px;
     padding: 6px 8px;
     border-radius: 4px;
@@ -206,6 +309,12 @@
     color: inherit;
     cursor: pointer;
     text-align: left;
+  }
+
+  .pill .dropdown-trigger {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
   }
 
   .dropdown-trigger:disabled {
@@ -251,11 +360,23 @@
     flex-direction: column;
     gap: 2px;
     padding: 4px;
+    box-sizing: border-box;
+    max-width: min(440px, calc(100vw - 16px));
     overflow-y: auto;
-    background: var(--tabbar-active-bg, #1e1e1e);
+    scrollbar-width: thin;
+    background: var(--tabbar-active-bg-solid, #1e1e1e);
     border: 1px solid var(--tabbar-border, #2a2a2a);
     border-radius: 6px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  }
+
+  .dropdown-group {
+    flex-shrink: 0;
+    padding: 7px 8px 3px;
+    color: var(--titlebar-fg, #d4d4d4);
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.6;
   }
 
   .dropdown-item {
@@ -269,6 +390,7 @@
     border-radius: 4px;
     background: transparent;
     color: var(--titlebar-fg, #d4d4d4);
+    font: inherit;
     font-size: 12px;
     text-align: left;
     cursor: pointer;
@@ -282,6 +404,11 @@
 
   .dropdown-item.highlighted {
     background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.08));
+  }
+
+  .dropdown-item:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
 
   .dropdown-item.selected {

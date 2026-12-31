@@ -13,6 +13,8 @@ export interface AgentInstallInfo {
    * administrator rights: where it goes instead. */
   userDir: string | null;
   package: string;
+  /** The vendor's own install command, for an agent that isn't on npm. */
+  script: string | null;
 }
 
 export type AgentInstallStage = "checking" | "installing" | "verifying";

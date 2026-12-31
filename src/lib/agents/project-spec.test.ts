@@ -3,9 +3,13 @@ import type { AgentSpec, RunRecord } from "$lib/core/agents-client";
 import { missionTree } from "./mission-tree";
 import { newAgentSpec } from "./agent-spec";
 import {
+  dailyRuns,
+  edgePath,
   estimatedRunsPerDay,
   groupByProject,
+  GRAPH,
   layoutGraph,
+  memberConsoleAccess,
   newProject,
   projectTone,
   projectWarnings,
@@ -118,6 +122,12 @@ describe("projectWarnings", () => {
   });
 });
 
+describe("dailyRuns", () => {
+  it("never takes an empty field, 0 or less for a cap", () => {
+    expect([null, undefined, NaN, 0, -3, 0.5, 1, 12.7].map(dailyRuns)).toEqual([null, null, null, null, null, null, 1, 12]);
+  });
+});
+
 describe("layoutGraph", () => {
   it("puts each agent one column right of whoever sets it off", () => {
     const a = agent("a", (spec) => (spec.collaboration.contacts = ["b"]));
@@ -153,6 +163,52 @@ describe("layoutGraph", () => {
   });
 });
 
+describe("edgePath", () => {
+  const at = (column: number, row: number) => ({
+    x: column * (GRAPH.nodeWidth + GRAPH.columnGap),
+    y: row * (GRAPH.nodeHeight + GRAPH.rowGap),
+  });
+
+  /** Points along the path: its lines and curves, walked. */
+  function walk(path: string): [number, number][] {
+    const points: [number, number][] = [];
+    let last: [number, number] = [0, 0];
+    for (const [, command, rest] of path.matchAll(/([MCL])([^MCL]+)/g)) {
+      const p = rest.trim().split(/\s+/).map((pair) => pair.split(",").map(Number) as [number, number]);
+      if (command !== "M") {
+        const [a, b, c, d] = command === "C" ? [last, ...p] : [last, last, p[0], p[0]];
+        for (let i = 0; i <= 50; i++) {
+          const [t, u] = [i / 50, 1 - i / 50];
+          const mix = (k: 0 | 1) => u ** 3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t ** 3 * d[k];
+          points.push([mix(0), mix(1)]);
+        }
+      }
+      last = p[p.length - 1];
+    }
+    return points;
+  }
+
+  it("never runs through a node, whichever way it goes", () => {
+    const cells = [0, 1, 2, 3].flatMap((column) => [0, 1, 2].map((row) => at(column, row)));
+    for (const from of cells) {
+      for (const to of cells.filter((cell) => cell !== from)) {
+        for (const mutual of [false, true]) {
+          const through = walk(edgePath(from, to, mutual)).filter(([x, y]) =>
+            cells.some((n) => x > n.x + 1 && x < n.x + GRAPH.nodeWidth - 1 && y > n.y + 1 && y < n.y + GRAPH.nodeHeight - 1),
+          );
+          expect(through, `${JSON.stringify(from)} to ${JSON.stringify(to)}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it("gives two agents that reach each other a line each", () => {
+    const there = walk(edgePath(at(0, 0), at(1, 0), true));
+    const back = walk(edgePath(at(1, 0), at(0, 0), true));
+    expect(Math.min(...back.map(([, y]) => y)) - Math.max(...there.map(([, y]) => y))).toBeGreaterThan(10);
+  });
+});
+
 describe("groupByProject", () => {
   it("keeps agents of unknown projects with the loose ones", () => {
     const groups = groupByProject(
@@ -162,5 +218,20 @@ describe("groupByProject", () => {
     expect(groups.get("p")!.map((spec) => spec.id)).toEqual(["a"]);
     expect(groups.get("empty")).toEqual([]);
     expect(groups.get("")!.map((spec) => spec.id)).toEqual(["b", "c"]);
+  });
+});
+
+describe("memberConsoleAccess", () => {
+  const team = { ...newProject("t"), isolated: true, consoleMissions: true };
+  const member = (autonomy: "read" | "run", enabled = true) => ({ ...newAgentSpec("a"), autonomy, enabled });
+
+  it("needs nothing from a member that is on", () => {
+    expect(memberConsoleAccess(team, member("read"))).toBe("available");
+    expect(memberConsoleAccess(team, member("read", false))).toBe("paused");
+  });
+
+  it("asks the team once for those that run commands", () => {
+    expect(memberConsoleAccess(team, member("run"))).toBe("runsCommands");
+    expect(memberConsoleAccess({ ...team, consolesMayRun: true }, member("run"))).toBe("available");
   });
 });

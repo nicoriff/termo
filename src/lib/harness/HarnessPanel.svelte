@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { sectionHeader } from "$lib/app/side-panel-host.svelte";
   import { listOf, t } from "$lib/i18n/i18n.svelte";
   import { harnessDetectChecks, type HarnessFileChange, type ProposedRule } from "$lib/core/harness-client";
@@ -26,6 +27,7 @@
     testCommand,
   } from "./harness-model";
   import { harnessStore } from "./harness-store.svelte";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
 
   const COLLAPSED_KEY = "termo.harness.collapsed";
 
@@ -132,6 +134,13 @@
   function toggleFile(path: string) {
     expanded = expanded.includes(path) ? expanded.filter((other) => other !== path) : [...expanded, path];
   }
+
+  // An agent's help, asked from the palette: its section shows how it goes.
+  $effect(() => {
+    if (!uiRequests.waiting("harnessAssist")) return;
+    uiRequests.done();
+    collapsed = untrack(() => collapsed.filter((id) => id !== "assist"));
+  });
 
   async function startReview() {
     expanded = [];
@@ -450,7 +459,7 @@
                     checked={draft.agents.includes(agent)}
                     onchange={(event) => toggleAgent(agent, event.currentTarget.checked)}
                   />
-                  <span>{TOOL_DISPLAY_NAMES[agent]}</span>
+                  <span>{TOOL_DISPLAY_NAMES[agent]}{agent === "gemini" ? ` ${t("agents.wizard.engine.legacy")}` : ""}</span>
                 </label>
               {/each}
               {#if trusting.length > 0}

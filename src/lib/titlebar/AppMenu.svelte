@@ -17,6 +17,8 @@
   import { layoutHasSessions } from "$lib/layout/layout-snapshot";
   import type { SavedLayout } from "$lib/core/layouts-client";
   import { agentsStore } from "$lib/agents/agents-store.svelte";
+  import { explorerStore } from "$lib/explorer/explorer-store.svelte";
+  import { gitStore } from "$lib/git/git-store.svelte";
   import { harnessStore } from "$lib/harness/harness-store.svelte";
   import { tabGroupsStore } from "$lib/tab-groups/tab-groups-store.svelte";
   import { kanbanStore } from "$lib/kanban/kanban-store.svelte";
@@ -30,7 +32,7 @@
 
   // Fixed widths so the position math can clamp against the window without
   // waiting on a post-render measurement — same approach as the shell picker.
-  const MENU_WIDTH = 230;
+  const MENU_WIDTH = 290;
   const SUBMENU_WIDTH = 240;
   const SUBMENU_MAX_HEIGHT = 260;
   /** Four rows and a divider — enough to keep the flyout on screen. */
@@ -169,6 +171,22 @@
     agentsStore.showForProject("");
   }
 
+  function showOrchestration() {
+    onclose();
+    agentsStore.setSection("orchestration");
+    agentsStore.setOpen(true);
+  }
+
+  function showExplorer() {
+    onclose();
+    explorerStore.setOpen(true);
+  }
+
+  function showGit() {
+    onclose();
+    gitStore.setOpen(true);
+  }
+
   function showKanban() {
     onclose();
     kanbanStore.setOpen(true);
@@ -215,7 +233,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="app-menu-backdrop" onpointerdown={onclose}></div>
 
-<div class="app-menu" style="top:{pos.top}px; left:{pos.left}px" role="menu" use:menuKeys={{ close: onclose }}>
+<div class="app-menu" style="--menu-top:{pos.top}px; top:{pos.top}px; left:{pos.left}px" role="menu" use:menuKeys={{ close: onclose }}>
   <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={newWindow}>
     <!-- Two overlapping windows: one more of them. -->
     <svg class="app-menu-icon" viewBox="0 0 14 14" aria-hidden="true">
@@ -384,6 +402,19 @@
       </g>
     </svg>
     <span class="app-menu-text">{t("agents.teams.title")}</span>
+    <span class="app-menu-hint">{hint("toggleTeams")}</span>
+  </button>
+
+  <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showOrchestration}>
+    <!-- As on the panels bar: the orchestrator over its team. -->
+    <svg class="app-menu-icon" viewBox="0 0 12 12" aria-hidden="true">
+      <rect x="4" y="1" width="4" height="3" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" />
+      <rect x="1" y="8" width="3.5" height="3" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" />
+      <rect x="7.5" y="8" width="3.5" height="3" rx="0.8" fill="none" stroke="currentColor" stroke-width="1" />
+      <path d="M6 4v2M2.75 8V6h6.5v2" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" />
+    </svg>
+    <span class="app-menu-text">{t("agents.sections.orchestration")}</span>
+    <span class="app-menu-hint">{hint("toggleOrchestration")}</span>
   </button>
 
   <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showKanban}>
@@ -408,6 +439,29 @@
     <span class="app-menu-hint">{hint("companion")}</span>
   </button>
   {/if}
+  {/if}
+
+  <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showExplorer}>
+    <!-- A folder, as on the panels bar. -->
+    <svg class="app-menu-icon" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M1.5 9.5v-7h3l1.2 1.4h4.8v5.6z" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" />
+    </svg>
+    <span class="app-menu-text">{t("explorer.toggle")}</span>
+    <span class="app-menu-hint">{hint("toggleExplorer")}</span>
+  </button>
+
+  {#if appConfigStore.gitEnabled}
+  <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showGit}>
+    <!-- A branch leaving the trunk. -->
+    <svg class="app-menu-icon" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3.5 3.6v4.8M3.5 6.3c3.3 0 4.8-.6 4.8-2.6" fill="none" stroke="currentColor" stroke-width="1" />
+      <circle cx="3.5" cy="2.5" r="1.1" fill="none" stroke="currentColor" stroke-width="1" />
+      <circle cx="3.5" cy="9.5" r="1.1" fill="none" stroke="currentColor" stroke-width="1" />
+      <circle cx="8.3" cy="2.6" r="1.1" fill="none" stroke="currentColor" stroke-width="1" />
+    </svg>
+    <span class="app-menu-text">{t("git.title")}</span>
+    <span class="app-menu-hint">{hint("toggleGit")}</span>
+  </button>
   {/if}
 
   <button class="app-menu-item" role="menuitem" onmouseenter={closeSubmenus} onclick={showHarness}>
@@ -572,7 +626,12 @@
   .app-menu {
     position: fixed;
     z-index: 602;
-    width: 230px;
+    width: 290px;
+    box-sizing: border-box;
+    /* Under the title bar's button, whatever the window's height. */
+    max-height: calc(100vh - var(--menu-top, 0px) - 8px);
+    overflow-y: auto;
+    scrollbar-width: thin;
     display: flex;
     flex-direction: column;
     padding: 4px;

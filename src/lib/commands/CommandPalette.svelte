@@ -1,22 +1,27 @@
 <script lang="ts">
+  import { onMount, tick } from "svelte";
   import { fade, fly } from "svelte/transition";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import { isMac } from "$lib/core/platform";
   import { formatKeybindingLabel } from "$lib/core/shortcuts";
+  import { gitStore } from "$lib/git/git-store.svelte";
+  import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { buildCommands } from "./command-registry.svelte";
   import { matchCommands, type Command, type CommandGroup } from "./commands";
 
   const GROUP_LABEL_KEYS: Record<CommandGroup, MessageKey> = {
     navigation: "commands.groups.navigation",
     tabs: "commands.groups.tabs",
+    console: "commands.groups.console",
     layouts: "commands.groups.layouts",
     appearance: "commands.groups.appearance",
     git: "commands.groups.git",
     aiMode: "commands.groups.aiMode",
     agents: "commands.groups.agents",
     extensions: "commands.groups.extensions",
+    app: "commands.groups.app",
   };
 
   let query = $state("");
@@ -55,8 +60,17 @@
 
   function run(command: Command) {
     close();
-    command.run();
+    // Once the console has the keyboard back, so that a command that opens a
+    // box to type in keeps it.
+    void tick().then(() => command.run());
   }
+
+  // What some commands depend on is only followed while its panel or menu is
+  // open: looked at again here, in the background.
+  onMount(() => {
+    newTabOptions.refresh();
+    void gitStore.loadBranches();
+  });
 
   function onKeydown(event: KeyboardEvent) {
     // The palette owns the keyboard while it's open (MainWindow's window-level

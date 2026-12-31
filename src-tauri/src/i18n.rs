@@ -45,6 +45,7 @@ pub enum Msg<'a> {
     CopilotCliNotFound,
     GrokCliNotFound,
     OpenCodeCliNotFound,
+    AntigravityCliNotFound,
     /// the .jsonc file
     OpenCodeJsoncConfig(&'a str),
     /// the file
@@ -162,7 +163,7 @@ pub enum Msg<'a> {
     AgentLaunchUnsafePath(&'a str),
     /// A favorite for an unknown agent or with an id that can't be reopened.
     AgentFavoriteInvalid,
-    /// runs a day
+    /// automatic runs a day
     ProjectDailyLimit(u32),
     ProjectNotFound,
     ProjectNoEntry,
@@ -397,6 +398,8 @@ fn tr_in(lang: Lang, msg: Msg) -> String {
         (GrokCliNotFound, En) => "Couldn't find Grok".into(),
         (OpenCodeCliNotFound, Es) => "No se encontró OpenCode".into(),
         (OpenCodeCliNotFound, En) => "Couldn't find OpenCode".into(),
+        (AntigravityCliNotFound, Es) => "No se encontró Antigravity CLI".into(),
+        (AntigravityCliNotFound, En) => "Couldn't find Antigravity CLI".into(),
         (OpenCodeJsoncConfig(file), Es) => format!("La configuración de OpenCode está en «{file}», con comentarios que Termo no puede conservar al editarla. Agregá el servidor ahí, bajo \"mcp\"."),
         (HookFileNotOurs(file), Es) => format!("Ya hay un archivo «{file}» que no es de Termo: no se reemplaza."),
         (HookFileNotOurs(file), En) => format!("There's already a file “{file}” that isn't Termo's: it isn't replaced."),
@@ -643,8 +646,8 @@ fn tr_in(lang: Lang, msg: Msg) -> String {
             format!("Nothing was imported: the agent \"{agent}\" holds something not allowed. {why}")
         }
 
-        (ProjectDailyLimit(runs), Es) => format!("El proyecto ya hizo sus {runs} corridas de hoy"),
-        (ProjectDailyLimit(runs), En) => format!("The project already made its {runs} runs for today"),
+        (ProjectDailyLimit(runs), Es) => format!("El proyecto ya hizo sus {runs} corridas automáticas de hoy"),
+        (ProjectDailyLimit(runs), En) => format!("The project already made its {runs} automatic runs for today"),
 
         (ProjectNotFound, Es) => "El proyecto ya no existe".into(),
         (ProjectNotFound, En) => "The project no longer exists".into(),
@@ -983,6 +986,7 @@ mod tests {
             Msg::CopilotCliNotFound,
             Msg::GrokCliNotFound,
             Msg::OpenCodeCliNotFound,
+            Msg::AntigravityCliNotFound,
             Msg::OpenCodeJsoncConfig("x"),
             Msg::HookFileNotOurs("x"),
             Msg::LocalOllamaError("x"),

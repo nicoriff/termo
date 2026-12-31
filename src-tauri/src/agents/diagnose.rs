@@ -19,7 +19,7 @@ pub enum Provider {
     Anthropic,
     /// OpenAI's API, through Codex.
     Openai,
-    /// Google's Gemini API, through Gemini CLI.
+    /// Google, through Antigravity CLI or Gemini CLI.
     Google,
     /// GitHub Copilot's service, through Copilot CLI.
     Github,
@@ -94,7 +94,7 @@ pub fn provider_name(provider: Provider) -> &'static str {
     match provider {
         Provider::Anthropic => "Anthropic (Claude Code)",
         Provider::Openai => "OpenAI (Codex)",
-        Provider::Google => "Google (Gemini CLI)",
+        Provider::Google => "Google",
         Provider::Github => "GitHub (Copilot CLI)",
         Provider::Xai => "xAI (Grok)",
         Provider::Local => "CLI",
@@ -118,7 +118,7 @@ fn provider_of(engine: Engine) -> Provider {
     match engine {
         Engine::Claude => Provider::Anthropic,
         Engine::Codex => Provider::Openai,
-        Engine::Gemini => Provider::Google,
+        Engine::Gemini | Engine::Antigravity => Provider::Google,
         Engine::Copilot => Provider::Github,
         Engine::Grok => Provider::Xai,
         // Any provider: "CLI", without naming one it may not be.

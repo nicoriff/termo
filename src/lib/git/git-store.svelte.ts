@@ -23,7 +23,7 @@ import { fileTabs } from "$lib/editor/file-tabs.svelte";
 import { sessionFolder, workspaceStore } from "$lib/layout/workspace-store.svelte";
 import { tabTitleStore } from "$lib/terminal/tab-title-store.svelte";
 import { sidePanelStore } from "$lib/app/side-panel-store.svelte";
-import { countChanges } from "./git-summary";
+import { countChanges, localName } from "./git-summary";
 
 /** How often the repository is looked at again while something shows it:
  * what's done from the console (or by an agent) turns up without a refresh. */
@@ -234,6 +234,26 @@ class GitStore {
       unlisten?.();
       stopEffects();
     };
+  }
+
+  /** The branches, for whoever offers them with the panel closed: it only
+   * keeps them up to date while it's open. */
+  async loadBranches(): Promise<void> {
+    const root = this.root;
+    if (!root) return;
+    const list = await gitBranches(root).catch(() => null);
+    if (list && root === this.root) this.branches = list;
+  }
+
+  switchTo(branch: Branch): Promise<boolean> {
+    // A remote's branch that's already here under its own name: that one.
+    const short = localName(branch);
+    const local = this.branches.some((other) => !other.remote && other.name === short);
+    return this.run(
+      branch.remote && !local
+        ? { kind: "checkout", branch: branch.name, remote: true }
+        : { kind: "checkout", branch: short, remote: false },
+    );
   }
 
   toggle(): void {

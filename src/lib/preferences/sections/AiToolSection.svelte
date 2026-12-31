@@ -3,10 +3,13 @@
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import { getAgentHooksStatus, installAgentHooks, uninstallAgentHooks } from "$lib/core/agent-hooks-client";
   import {
+    installAntigravityStatusLine,
     installCopilotStatusLine,
     installStatusLine,
+    isAntigravityStatusLineInstalled,
     isCopilotStatusLineInstalled,
     isStatusLineInstalled,
+    uninstallAntigravityStatusLine,
     uninstallCopilotStatusLine,
     uninstallStatusLine,
   } from "$lib/core/status-line-client";
@@ -60,6 +63,17 @@
       shortcut: "newCodex",
       hooksFile: "~/.codex/hooks.json",
       statusBarHint: "preferences.aiMode.codexStatusBarHint",
+    },
+    antigravity: {
+      shortcut: "newAntigravity",
+      hooksFile: "~/.gemini/config/hooks.json",
+      statusLine: {
+        label: "preferences.aiMode.antigravityStatusLine",
+        hint: "preferences.aiMode.antigravityStatusLineHint",
+        installed: isAntigravityStatusLineInstalled,
+        install: installAntigravityStatusLine,
+        uninstall: uninstallAntigravityStatusLine,
+      },
     },
     gemini: {
       shortcut: "newGemini",

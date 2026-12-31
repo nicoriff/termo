@@ -263,6 +263,7 @@ pub fn export_project(project: &Project, specs: &[AgentSpec], now: i64) -> Strin
         created_at: 0,
         updated_at: 0,
         console_missions: false,
+        consoles_may_run: false,
         ..project.clone()
     };
     let file = ProjectFile {
@@ -294,6 +295,7 @@ pub fn import_project(
     let mut taken: Vec<String> = existing_projects.iter().map(|name| name.to_lowercase()).collect();
     let mut project = file.project;
     project.console_missions = false;
+    project.consoles_may_run = false;
     project.id = new_id();
     project.name = free_name(&project.name, "Proyecto", &mut taken);
     project.created_at = 0;

@@ -25,6 +25,7 @@ const RANGE = { low: 0.6, high: 1.6 };
 export const ENGINE_NAMES: Record<AgentEngine, string> = {
   claude: "Claude Code",
   codex: "Codex",
+  antigravity: "Antigravity CLI",
   gemini: "Gemini CLI",
   copilot: "Copilot CLI",
   grok: "Grok",

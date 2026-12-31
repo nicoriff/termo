@@ -5,6 +5,7 @@
   import { t } from "$lib/i18n/i18n.svelte";
 
   import type { KanbanColumn, KanbanLogEntry } from "$lib/core/kanban-client";
+  import AgentMarkdown from "$lib/agents/AgentMarkdown.svelte";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { actorKey, addTag, boardTags, decisionsFor, isRunning, lacksCommands, retryKey, tagHue, withCommands } from "./kanban-model";
@@ -390,10 +391,10 @@
         {#if task.outcome}
           <div class="outcome {task.outcome.success}">
             <span class="outcome-chip">{t(`kanban.chip.success.${task.outcome.success}`)}</span>
-            <div class="prose">{task.outcome.summary}</div>
+            <div class="prose"><AgentMarkdown text={task.outcome.summary} /></div>
             {#if task.outcome.notes}
               <div class="label">{t("kanban.task.outcomeNotes")}</div>
-              <div class="prose">{task.outcome.notes}</div>
+              <div class="prose"><AgentMarkdown text={task.outcome.notes} /></div>
             {/if}
           </div>
         {:else}
@@ -401,11 +402,11 @@
         {/if}
         {#if task.workSummary}
           <div class="label">{t("kanban.task.workSummary")}</div>
-          <div class="prose">{task.workSummary}</div>
+          <div class="prose"><AgentMarkdown text={task.workSummary} /></div>
         {/if}
         {#if task.reviewNotes}
           <div class="label">{t("kanban.task.reviewNotes")}</div>
-          <div class="prose">{task.reviewNotes}</div>
+          <div class="prose"><AgentMarkdown text={task.reviewNotes} /></div>
         {/if}
         <div class="facts">
           {#if task.costUsd !== null}<span>{t("kanban.task.cost", { usd: money(task.costUsd) })}</span>{/if}

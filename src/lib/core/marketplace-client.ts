@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 // Mirrors src-tauri/src/marketplace/model.rs and catalog.rs.
 
 export type ComponentClass = "plugin" | "skill" | "mcp";
-export type AgentTarget = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode";
+export type AgentTarget = "claude" | "codex" | "gemini" | "copilot" | "grok" | "opencode" | "antigravity";
 
 export interface PluginDetail {
   kind: "plugin";
@@ -137,6 +137,7 @@ export interface MarketplaceStatus {
   copilotCli: string | null;
   grokCli: string | null;
   opencodeCli: string | null;
+  antigravityCli: string | null;
 }
 
 export function marketplaceStatus(): Promise<MarketplaceStatus> {

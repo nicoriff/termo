@@ -123,7 +123,8 @@ fn clip(text: &str, max: usize) -> String {
 /// the pattern, the URL.
 pub fn describe_input(input: &serde_json::Value) -> String {
     // "agent" and "key": Termo's own tools for working with other agents.
-    for key in ["command", "file_path", "path", "pattern", "url", "query", "description", "prompt", "agent", "key"] {
+    // The capitalized ones, Antigravity CLI's.
+    for key in ["command", "file_path", "path", "pattern", "url", "query", "description", "prompt", "agent", "key", "CommandLine", "Path", "ToolName", "Prompt"] {
         if let Some(value) = input.get(key).and_then(|value| value.as_str()) {
             return clip(value, MAX_DETAIL);
         }
@@ -149,6 +150,12 @@ pub struct Parser {
     pub errors: Vec<String>,
     /// The model the CLI said it uses, when it said.
     pub model: String,
+    /// The one Termo sets after opening the session (Antigravity CLI): the
+    /// CLI only says yes to it.
+    pub asked_model: String,
+    /// Antigravity CLI: Termo refused something and it has said nothing since
+    /// (see acp.rs, which sends such a turn on).
+    refused: bool,
     /// Usage warnings already shown: once per window and state.
     warned: HashSet<String>,
 }
@@ -163,6 +170,8 @@ impl Parser {
             pending: String::new(),
             errors: Vec::new(),
             model: String::new(),
+            asked_model: String::new(),
+            refused: false,
             warned: HashSet::new(),
         }
     }
@@ -177,7 +186,7 @@ impl Parser {
             Engine::Claude => parse_claude(&value, at),
             Engine::Codex => parse_codex(&value, at),
             Engine::Copilot => parse_copilot(&value, at),
-            Engine::Gemini | Engine::Grok | Engine::OpenCode => self.acp(&value, at),
+            Engine::Gemini | Engine::Grok | Engine::OpenCode | Engine::Antigravity => self.acp(&value, at),
         };
         events.extend(self.notice(&value, at));
         // What it reported as errors, kept to explain a failure.
@@ -281,11 +290,16 @@ impl Parser {
         let text = |pointer: &str| value.pointer(pointer).and_then(|text| text.as_str()).unwrap_or("");
         match text("/method") {
             "session/update" => match text("/params/update/sessionUpdate") {
-                "agent_message_chunk" => self.pending.push_str(text("/params/update/content/text")),
+                "agent_message_chunk" => {
+                    self.refused = false;
+                    self.pending.push_str(text("/params/update/content/text"));
+                }
                 "tool_call" => {
                     events.extend(self.flush(at));
                     let detail = value.pointer("/params/update/rawInput").map(describe_input).unwrap_or_default();
-                    events.push(event(EventKind::Tool, text("/params/update/title"), detail, at));
+                    // Antigravity CLI's title is the detail again.
+                    let name = if self.engine == Engine::Antigravity { "/params/update/name" } else { "/params/update/title" };
+                    events.push(event(EventKind::Tool, text(name), detail, at));
                 }
                 // OpenCode: the session's running total.
                 "usage_update" => {
@@ -294,6 +308,7 @@ impl Parser {
                 }
                 "tool_call_update" if text("/params/update/status") == "failed" => {
                     let said = text("/params/update/content/0/content/text");
+                    self.refused |= self.engine == Engine::Antigravity && said.contains("user denied permission");
                     let message = if said.is_empty() { text("/params/update/title") } else { said };
                     events.push(event(EventKind::Stderr, "", clip(message, MAX_DETAIL), at));
                 }
@@ -309,6 +324,8 @@ impl Parser {
                 if let Some(message) = value.pointer("/error/message").and_then(|message| message.as_str()) {
                     outcome.failed = true;
                     events.push(event(EventKind::Stderr, "", message.to_string(), at));
+                } else if value.get("id").and_then(|id| id.as_u64()) == Some(super::acp::SET_MODEL) {
+                    self.model.clone_from(&self.asked_model);
                 } else if value.pointer("/result/agentCapabilities").is_some() {
                     // Its answer to `initialize`: what it is and what it runs.
                     let model = text("/result/_meta/modelState/currentModelId").to_string();
@@ -339,13 +356,15 @@ impl Parser {
                     // The turn's own reply. One cut short by a permission
                     // Termo refused isn't the end: acp.rs sends it on, up to
                     // a point.
-                    self.cut_short += u32::from(reason == super::acp::CANCELLED);
-                    if reason == super::acp::CANCELLED && self.cut_short <= super::acp::MAX_REFUSED_TURNS {
+                    let unanswered = std::mem::take(&mut self.refused);
+                    let cut_short = reason == super::acp::CANCELLED || unanswered;
+                    self.cut_short += u32::from(cut_short);
+                    if cut_short && self.cut_short <= super::acp::MAX_REFUSED_TURNS {
                         events.extend(self.flush(at));
                     } else {
                         // Anything but a normal end (the model refusing, the
                         // token or turn limit) left it unfinished.
-                        outcome.failed = reason != "end_turn";
+                        outcome.failed = reason != "end_turn" || unanswered;
                         outcome.cost_usd = if self.spent_ticks > 0.0 {
                             Some(self.spent_ticks / GROK_TICKS_PER_USD)
                         } else if self.engine == Engine::OpenCode {
@@ -551,6 +570,28 @@ mod tests {
         let (events, outcome) = parse_line(Engine::Codex, r#"{"type":"turn.failed","error":{"message":"quota"}}"#, 1);
         assert!(outcome.failed);
         assert_eq!(events[0].text, "quota");
+    }
+
+    /// Antigravity CLI, over ACP, as agy 1.6.7 said it: a refusal ends its
+    /// turn without an answer, and Termo sends it on.
+    #[test]
+    fn antigravitys_refused_turn_isnt_its_answer() {
+        let mut parser = Parser::new(Engine::Antigravity);
+        parser.asked_model = "gemini-4-neon-low".into();
+        parser.line(r#"{"id":3,"result":{"sessionId":"s1","models":{"currentModelId":"gemini-4-neon-high"}}}"#, 0);
+        parser.line(r#"{"id":0,"result":{}}"#, 0);
+        assert_eq!(parser.model, "gemini-4-neon-low");
+        let call = r#"{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call","name":"run_command","title":"npm test","rawInput":{"CommandLine":"npm test"}}}}"#;
+        let (events, _) = parser.line(call, 0);
+        assert_eq!((events[0].tool.as_str(), events[0].text.as_str()), ("run_command", "npm test"));
+        let refused = r#"{"method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","status":"failed","content":[{"content":{"text":"permission check failed: user denied permission for command(npm)"}}]}}}"#;
+        let ended = r#"{"id":4,"result":{"stopReason":"end_turn"}}"#;
+        parser.line(refused, 0);
+        let (events, outcome) = parser.line(ended, 0);
+        assert!(events.is_empty() && !outcome.failed);
+        parser.line(r#"{"method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"text":"Done without it"}}}}"#, 0);
+        let (events, outcome) = parser.line(ended, 0);
+        assert_eq!((events[0].kind, events[0].text.as_str(), outcome.failed), (EventKind::Result, "Done without it", false));
     }
 
     /// Gemini CLI, over ACP: the protocol's own fields for its version and

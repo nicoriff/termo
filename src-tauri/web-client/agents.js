@@ -318,10 +318,11 @@ const agentsUi = (() => {
   const ENGINES = [
     ["claude", "Claude Code"],
     ["codex", "Codex"],
-    ["gemini", "Gemini CLI"],
+    ["antigravity", "Antigravity CLI"],
     ["copilot", "Copilot"],
     ["grok", "Grok"],
     ["opencode", "OpenCode"],
+    ["gemini", "Gemini CLI"],
   ];
   const STATUS_WORDS = { running: "running", success: "success", error: "error", stopped: "stopped", timedOut: "timedOut" };
   const TRIGGER_WORDS = {

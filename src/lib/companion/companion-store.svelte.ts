@@ -60,6 +60,8 @@ class CompanionStore {
    * kept while the app runs: each one was paid for. */
   advice = $state<Record<string, AdviceState>>({});
 
+  /** The panel's view. */
+  view = $state<"plans" | "session" | "period">("plans");
   /** A session picked from the period's list, shown instead of the tab's. */
   picked = $state<SessionRef | null>(null);
 

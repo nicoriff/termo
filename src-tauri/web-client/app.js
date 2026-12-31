@@ -503,7 +503,7 @@ function label(session) {
   return folder || programName(session);
 }
 
-const AGENTS = ["claude", "codex", "gemini", "copilot", "grok", "opencode"];
+const AGENTS = ["claude", "codex", "gemini", "copilot", "grok", "opencode", "antigravity"];
 
 /** What kind of console it is, as the desktop's tabs tell it
  * (src/lib/terminal/tab-title.ts): the agent running in it, else its
@@ -513,6 +513,7 @@ function kind(session) {
   if (AGENTS.includes(tool)) return tool;
   const name = programName(session).toLowerCase();
   if (AGENTS.includes(name)) return name;
+  if (name === "agy") return "antigravity";
   if (name === "bash" && /[\\/]git[\\/]/i.test(session.path)) return "git-bash";
   return name === "wsl" ? "wsl-" : name;
 }
@@ -541,6 +542,10 @@ const CONSOLE_ICONS = {
   opencode:
     '<g fill="none" stroke="#f4a261" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M5.2 3L2 8l3.2 5"/><path d="M10.8 3L14 8l-3.2 5"/><line x1="8" y1="5.2" x2="8" y2="10.8"/></g>',
+  antigravity:
+    '<g fill="none" stroke="#5bb8ff" stroke-linecap="round">' +
+    '<path d="M2.6 11.6C4.8 10.8 5.4 2.4 8 2.4s3.2 8.4 5.4 9.2" stroke-width="1.9"/>' +
+    '<line x1="5.6" y1="14" x2="10.4" y2="14" stroke-width="1.3" opacity="0.6"/></g>',
   powershell: `<rect x="1" y="2" width="14" height="12" rx="2" fill="#2671be"/>${PROMPT("#fff")}`,
   cmd:
     '<rect x="1" y="2" width="14" height="12" rx="2" fill="#2b2b2b" stroke="#8a8a8a" stroke-width="1"/>' +

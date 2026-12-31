@@ -91,6 +91,7 @@ pub async fn worktree_prepare(path: String, setup: Setup, remember: bool) -> Res
         }
         worktree::carry_claude_trust(&main, &folder);
         worktree::carry_gemini_trust(&main, &folder);
+        worktree::carry_antigravity_trust(&main, &folder);
         worktree::copy_files(&main, &folder, &setup.copy)
     })
     .await

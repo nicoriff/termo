@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
   import { t } from "$lib/i18n/i18n.svelte";
   import { agentCustomMcp, type McpServer } from "$lib/core/agents-client";
   import { looksSecret, parseServerJson } from "./integration-info";
@@ -100,10 +101,13 @@
     <label class="field-label" for="custom-url">{t("agents.custom.url")}</label>
     <div class="row">
       <input id="custom-url" class="field" placeholder="https://…/mcp" bind:value={url} />
-      <select class="field narrow" bind:value={kind} aria-label={t("agents.custom.transport")}>
-        <option value="http">HTTP</option>
-        <option value="sse">SSE</option>
-      </select>
+      <SettingDropdown
+        width="90px"
+        label={t("agents.custom.transport")}
+        value={kind === "stdio" ? "http" : kind}
+        options={[{ value: "http", label: "HTTP" }, { value: "sse", label: "SSE" }]}
+        onpick={(transport) => (kind = transport)}
+      />
     </div>
   {:else}
     <label class="field-label" for="custom-json">{t("agents.custom.json")}</label>
@@ -238,11 +242,6 @@
     align-items: center;
     gap: 6px;
     cursor: pointer;
-  }
-
-  .field.narrow {
-    width: 90px;
-    flex-shrink: 0;
   }
 
   .row {

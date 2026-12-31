@@ -18,6 +18,14 @@ export function newProject(id: string): Project {
   };
 }
 
+/** Whether consoles can reach a member of a shared team, or why not. Same
+ * rule as `Shared::lets` in console_bridge.rs. */
+export function memberConsoleAccess(team: Project, member: AgentSpec): "available" | "paused" | "runsCommands" {
+  if (!member.enabled) return "paused";
+  const own = member.collaboration.fromConsoles && member.collaboration.consolesMayRun;
+  return member.autonomy === "run" && !team.consolesMayRun && !own ? "runsCommands" : "available";
+}
+
 export const PROJECT_ICONS = ["📁", "🧪", "🔀", "🔎", "🧰", "📰", "🚀", "🛡️", "📦", "🧠"];
 
 /** One word for a whole group in the sidebar: busy if any agent runs, in
@@ -107,6 +115,15 @@ export function projectWarnings(project: Project, agents: AgentSpec[]): ProjectW
   return warnings;
 }
 
+/** A team's daily cap on automatic runs, until someone changes it. */
+export const DEFAULT_DAILY_RUNS = 30;
+
+/** A cap as typed: a whole number from 1, or nothing. */
+export function dailyRuns(typed: number | null | undefined): number | null {
+  const runs = Math.floor(typed ?? 0);
+  return runs >= 1 && runs <= 1_000_000 ? runs : null;
+}
+
 export interface GraphNode {
   agent: AgentSpec;
   x: number;
@@ -193,6 +210,40 @@ export function layoutGraph(
     height = looseTop + down * size.nodeHeight + (down - 1) * size.rowGap;
   }
   return { nodes, edges, width, height, looseTop };
+}
+
+/** A connection's line, drawn so it never runs through a node: between
+ * columns side by side it crosses the gap, to the left when it goes back;
+ * down the same column it bows out to the right; and over a column in
+ * between it goes along the gap under its row. Two agents that reach each
+ * other (`mutual`) get a line each, one above the other. */
+export function edgePath(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  mutual: boolean,
+  size = GRAPH,
+): string {
+  const way = Math.sign(to.x - from.x);
+  const apart = mutual ? (way >= 0 ? -8 : 8) : 0;
+  const y1 = from.y + size.nodeHeight / 2 + apart;
+  const y2 = to.y + size.nodeHeight / 2 + apart;
+  if (way === 0) {
+    const x = from.x + size.nodeWidth;
+    return `M${x},${y1} C${x + 34},${y1} ${x + 38},${y2} ${x + 4},${y2}`;
+  }
+  const x1 = way > 0 ? from.x + size.nodeWidth : from.x;
+  const x2 = way > 0 ? to.x - 4 : to.x + size.nodeWidth + 4;
+  const step = size.nodeWidth + size.columnGap;
+  if (Math.abs(to.x - from.x) <= step) {
+    const bend = (x2 - x1) / 2;
+    return `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+  }
+  const turn = (way * size.columnGap) / 2;
+  const under = from.y + size.nodeHeight + size.rowGap / 2;
+  return (
+    `M${x1},${y1} C${x1 + turn},${y1} ${x1},${under} ${x1 + turn},${under} ` +
+    `L${x2 - turn},${under} C${x2},${under} ${x2 - turn},${y2} ${x2},${y2}`
+  );
 }
 
 /** The agents of each project, and the ones in none (under ""), in the

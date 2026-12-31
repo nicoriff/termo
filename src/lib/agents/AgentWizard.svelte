@@ -33,6 +33,7 @@
   import GithubDeployPanel from "./GithubDeployPanel.svelte";
   import { AGENT_TEMPLATES, templateDraft, type AgentTemplate } from "./agent-templates";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
+  import { listedTools } from "$lib/ai-mode/pattern-table";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import { sessionFolder, workspaceStore } from "$lib/layout/workspace-store.svelte";
   import type { MessageKey } from "$lib/i18n/translate";
@@ -49,7 +50,9 @@
     strongerContacts,
     withoutEchoes,
   } from "./agent-spec";
-  import { renderMarkdownLite } from "./markdown-lite";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
+  import { modelChoices } from "./model-choices";
 
 
   const target = uiState.agentWizard!;
@@ -114,11 +117,16 @@
   const ENGINES: { id: AgentEngine; label: string; hint: MessageKey }[] = [
     { id: "claude", label: "Claude Code", hint: "agents.wizard.engine.claudeHint" },
     { id: "codex", label: "Codex", hint: "agents.wizard.engine.codexHint" },
-    { id: "gemini", label: "Gemini CLI", hint: "agents.wizard.engine.geminiHint" },
+    { id: "antigravity", label: "Antigravity CLI", hint: "agents.wizard.engine.antigravityHint" },
     { id: "copilot", label: "Copilot CLI", hint: "agents.wizard.engine.copilotHint" },
     { id: "grok", label: "Grok", hint: "agents.wizard.engine.grokHint" },
     { id: "opencode", label: "OpenCode", hint: "agents.wizard.engine.opencodeHint" },
+    { id: "gemini", label: "Gemini CLI", hint: "agents.wizard.engine.geminiHint" },
   ];
+  /** Gemini CLI only where it's installed, or for an agent that has it. */
+  const engines = $derived(
+    ENGINES.filter((engine) => listedTools(newTabOptions.agentClis).includes(engine.id) || spec.engine === engine.id),
+  );
 
   const AUTONOMY: { id: AgentAutonomy; title: MessageKey; text: MessageKey }[] = [
     { id: "read", title: "agents.wizard.autonomy.readTitle", text: "agents.wizard.autonomy.readText" },
@@ -150,10 +158,6 @@
   const engineModels = $derived(models[spec.engine] ?? []);
   const selectedModel = $derived(engineModels.find(model => model.id === spec.model)?.name ?? spec.model);
 
-  function modelLabel(model: ModelOption): string {
-    return model.note ? `${model.name} · ${model.note}` : model.name;
-  }
-
   /** A model belongs to its engine: switching engines drops one the other
    * doesn't have. */
   function chooseEngine(engine: AgentEngine) {
@@ -171,6 +175,11 @@
    * nobody who's in a team. */
   const teams = $derived(new Set(agentsStore.projects.filter((project) => project.isolated).map((project) => project.id)));
   const inTeam = $derived(teams.has(spec.projectId));
+  /** Its team, when that is what opens it to consoles. */
+  const sharedTeam = $derived(
+    agentsStore.projects.find((project) =>
+      project.id === spec.projectId && project.isolated && project.consoleMissions && !project.orchestrationId && !project.kanbanId),
+  );
   const others = $derived(
     agentsStore.agents.filter(
       (other) =>
@@ -661,20 +670,23 @@
 
           <section class="group">
             <div class="group-title">{t("agents.wizard.tools.consoles")}</div>
-            <div class="option" class:on={spec.collaboration.fromConsoles ?? false}>
+            <div class="option" class:on={!!sharedTeam || (spec.collaboration.fromConsoles ?? false)}>
               <label class="toggle">
                 <input
                   type="checkbox"
-                  checked={spec.collaboration.fromConsoles ?? false}
+                  checked={!!sharedTeam || (spec.collaboration.fromConsoles ?? false)}
+                  disabled={!!sharedTeam}
                   onchange={(e) => (spec.collaboration.fromConsoles = e.currentTarget.checked)}
                 />
                 <span>
                   <span class="toggle-title">{t("agents.wizard.tools.fromConsoles")}</span>
-                  <span class="hint">{t("agents.wizard.consoleNote")}</span>
+                  <span class="hint">
+                    {sharedTeam ? t("agents.wizard.tools.fromTeam", { team: sharedTeam.name }) : t("agents.wizard.consoleNote")}
+                  </span>
                 </span>
               </label>
               {@render info(t("agents.wizard.tools.fromConsolesHint"))}
-              {#if spec.collaboration.fromConsoles && spec.autonomy === "run"}
+              {#if !sharedTeam && spec.collaboration.fromConsoles && spec.autonomy === "run"}
                 <div class="option-body">
                   <label class="toggle warn">
                     <input
@@ -705,16 +717,18 @@
             </div>
             <div class="row contacts">
               <label for="add-contact" class="group-title">{t("agents.wizard.allowed")}</label>
-              <select class="field" id="add-contact" disabled={!availableContacts.length}
-                onchange={(event) => {
-                  toggleContact(event.currentTarget.value, true);
-                  event.currentTarget.value = "";
-                }}>
-                <option value="" disabled selected>+ {t("agents.wizard.addContact")}</option>
-                {#each availableContacts as other (other.id)}
-                  <option value={other.id}>{other.icon} {other.name} · {t(AUTONOMY_TITLE_KEYS[other.autonomy])}</option>
-                {/each}
-              </select>
+              <SettingDropdown
+                id="add-contact"
+                grow
+                disabled={!availableContacts.length}
+                value=""
+                placeholder={"+ " + t("agents.wizard.addContact")}
+                options={availableContacts.map((other) => ({
+                  value: other.id,
+                  label: `${other.icon} ${other.name} · ${t(AUTONOMY_TITLE_KEYS[other.autonomy])}`,
+                }))}
+                onpick={(id) => toggleContact(id, true)}
+              />
             </div>
             {#each spec.collaboration.contacts as id (id)}
               {@const other = others.find(agent => agent.id === id)}
@@ -819,32 +833,18 @@
               text={[TOOL_DISPLAY_NAMES[spec.engine], selectedModel].filter(Boolean).join(" · ")}>
               {#snippet children(dismiss)}
                 <div class="engine-list">
-                  {#each ENGINES as engine}
+                  {#each engines as engine}
                     <button class="engine-item" disabled={!installed(engine.id)} aria-pressed={spec.engine === engine.id}
                       title={t(installed(engine.id) ? engine.hint : "agents.wizard.engine.notInstalled")}
                       onclick={() => { manualEngine = true; chooseEngine(engine.id); }}>
-                      <span>{spec.engine === engine.id ? "✓" : ""}</span>{engine.label}
+                      <span>{spec.engine === engine.id ? "✓" : ""}</span>{engine.label}{engine.id === "gemini" ? ` ${t("agents.wizard.engine.legacy")}` : ""}
                     </button>
                   {/each}
                 </div>
                 <div class="row">
                   <label class="label inline" for="agent-model">{t("agents.wizard.engine.model")}</label>
-                  <select id="agent-model" class="field" bind:value={spec.model}>
-                    <option value="" title={t("agents.wizard.engine.modelDefault")}>{t("agents.wizard.defaultModel")}</option>
-                    {#if spec.model && !engineModels.some((model) => model.id === spec.model)}
-                      <option value={spec.model}>{t("agents.wizard.engine.modelUnlisted", { model: spec.model })}</option>
-                    {/if}
-                    {#each engineModels.filter((model) => model.main) as model (model.id)}
-                      <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-                    {/each}
-                    {#if engineModels.some((model) => !model.main)}
-                      <optgroup label={t("agents.wizard.engine.modelOthers")}>
-                        {#each engineModels.filter((model) => !model.main) as model (model.id)}
-                          <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-                        {/each}
-                      </optgroup>
-                    {/if}
-                  </select>
+                  <SettingDropdown id="agent-model" grow value={spec.model}
+                    options={modelChoices(engineModels, spec.model, t)} onpick={(model) => (spec.model = model)} />
                 </div>
                 {#if models[spec.engine] && engineModels.length === 0}
                   <p class="hint">{t("agents.wizard.engine.modelsMissing", { engine: TOOL_DISPLAY_NAMES[spec.engine] })}</p>
@@ -854,17 +854,29 @@
                 </div>
               {/snippet}
             </AgentChoice>
-            <select class="chip" aria-label={t("agents.wizard.engine.autonomy")} bind:value={spec.autonomy} onchange={() => (requested = "read")}>
-              {#each AUTONOMY as level}
-                <option value={level.id} title={t(level.text)}>{t(level.title)}</option>
-              {/each}
-            </select>
+            <SettingDropdown pill width="auto" label={t("agents.wizard.engine.autonomy")} value={spec.autonomy}
+              options={AUTONOMY.map((level) => ({ value: level.id, label: t(level.title), title: t(level.text) }))}
+              onpick={(level) => {
+                spec.autonomy = level;
+                requested = "read";
+              }} />
             <button class="button ai" disabled={!spec.task.trim() || !installed(spec.engine)} onclick={() => void buildWithAi()}>
               ✨ {t("agents.wizard.idea.buildWithAi")}
             </button>
           </div>
         </div>
-        {#if !installed(spec.engine)}<p class="warning">{t("agents.wizard.engine.notInstalled")}</p>{/if}
+        {#if spec.engine === "gemini"}
+          <p class="warning">
+            {t("agents.wizard.engine.geminiReplaced")}
+            {#if installed("antigravity")}
+              <button class="link" onclick={() => { manualEngine = true; chooseEngine("antigravity"); }}>{t("agents.wizard.engine.moveToAntigravity")}</button>
+            {:else}
+              {t("agents.wizard.engine.antigravityMissing")}
+            {/if}
+          </p>
+        {:else if !installed(spec.engine)}
+          <p class="warning">{t("agents.wizard.engine.notInstalled")}</p>
+        {/if}
         {#if drafting}<p class="hint working" role="status">{t("agents.wizard.idea.thinking")}</p>{/if}
         {#if draftError}<p class="error">{draftError}</p>{/if}
         {#if fresh && !spec.task.trim() && !selectedTemplate}
@@ -923,31 +935,27 @@
         {#if agentsStore.projects.length > 0}
           <section class="row timing">
             <label class="group-title" for="agent-project">{t("agents.wizard.engine.project")}</label>
-            <select id="agent-project" class="chip" bind:value={spec.projectId}>
-              <option value="">{t("agents.projects.loose")}</option>
-              {#each agentsStore.projects as project (project.id)}
-                <option value={project.id}>{project.icon} {project.name}</option>
-              {/each}
-            </select>
+            <SettingDropdown id="agent-project" pill width="auto" value={spec.projectId}
+              options={[
+                { value: "", label: t("agents.projects.loose") },
+                ...agentsStore.projects.map((project) => ({ value: project.id, label: `${project.icon} ${project.name}` })),
+              ]}
+              onpick={(id) => (spec.projectId = id)} />
           </section>
         {/if}
         <div class="row timing">
           <label class="group-title" for="schedule">{t("agents.wizard.steps.triggers")}</label>
-          {#key timing}
-            <select class="chip" id="schedule" value={timing}
-              onchange={(e) => {
-                selectTiming(e.currentTarget.value);
-                e.currentTarget.value = timing;
-              }}>
-              {#if triggerCount > 1}
-                <option value="multiple" disabled>{t("agents.wizard.activeTriggers", { count: String(triggerCount) })}</option>
-              {/if}
-              <option value="none">{t("agents.wizard.manual")}</option>
-              <option value="daily">{t("agents.wizard.triggers.daily")}</option>
-              <option value="interval">{t("agents.wizard.triggers.interval")}</option>
-              <option value="events">{t("agents.wizard.triggers.eventsGroup")}</option>
-            </select>
-          {/key}
+          <SettingDropdown id="schedule" pill width="auto" value={timing}
+            options={[
+              ...(triggerCount > 1
+                ? [{ value: "multiple", label: t("agents.wizard.activeTriggers", { count: String(triggerCount) }), disabled: true }]
+                : []),
+              { value: "none", label: t("agents.wizard.manual") },
+              { value: "daily", label: t("agents.wizard.triggers.daily") },
+              { value: "interval", label: t("agents.wizard.triggers.interval") },
+              { value: "events", label: t("agents.wizard.triggers.eventsGroup") },
+            ]}
+            onpick={selectTiming} />
         </div>
         {#if schedule?.kind === "interval"}
           <div class="row">
@@ -1017,10 +1025,12 @@
               <div class="option-body">
                 <div class="row">
                   <FolderField placeholder={t("agents.wizard.triggers.gitPlaceholder")} bind:value={spec.triggers.git.repoPath} />
-                  <select class="field narrow wide" bind:value={spec.triggers.git.event} aria-label={t("agents.wizard.triggers.gitEvent")}>
-                    <option value="commit">{t("agents.wizard.triggers.gitCommit")}</option>
-                    <option value="push">{t("agents.wizard.triggers.gitPush")}</option>
-                  </select>
+                  <SettingDropdown width="170px" label={t("agents.wizard.triggers.gitEvent")} value={spec.triggers.git.event}
+                    options={[
+                      { value: "commit", label: t("agents.wizard.triggers.gitCommit") },
+                      { value: "push", label: t("agents.wizard.triggers.gitPush") },
+                    ]}
+                    onpick={(event) => (spec.triggers.git!.event = event)} />
                 </div>
               </div>
             {/if}
@@ -1080,17 +1090,17 @@
             {#if spec.triggers.after}
               <div class="option-body">
                 <div class="row">
-                  <select class="field" bind:value={spec.triggers.after.agentId} aria-label={t("agents.wizard.triggers.afterAgent")}>
-                    <option value="" disabled>{t("agents.wizard.triggers.afterPick")}</option>
-                    {#each others as other (other.id)}
-                      <option value={other.id}>{other.icon || "🤖"} {other.name}</option>
-                    {/each}
-                  </select>
-                  <select class="field narrow wide" bind:value={spec.triggers.after.on} aria-label={t("agents.wizard.triggers.afterOn")}>
-                    <option value="success">{t("agents.wizard.triggers.afterSuccess")}</option>
-                    <option value="failure">{t("agents.wizard.triggers.afterFailure")}</option>
-                    <option value="any">{t("agents.wizard.triggers.afterAny")}</option>
-                  </select>
+                  <SettingDropdown grow label={t("agents.wizard.triggers.afterAgent")} value={spec.triggers.after.agentId}
+                    placeholder={t("agents.wizard.triggers.afterPick")}
+                    options={others.map((other) => ({ value: other.id, label: `${other.icon || "🤖"} ${other.name}` }))}
+                    onpick={(id) => (spec.triggers.after!.agentId = id)} />
+                  <SettingDropdown width="170px" label={t("agents.wizard.triggers.afterOn")} value={spec.triggers.after.on}
+                    options={[
+                      { value: "success", label: t("agents.wizard.triggers.afterSuccess") },
+                      { value: "failure", label: t("agents.wizard.triggers.afterFailure") },
+                      { value: "any", label: t("agents.wizard.triggers.afterAny") },
+                    ]}
+                    onpick={(on) => (spec.triggers.after!.on = on)} />
                 </div>
               </div>
             {/if}
@@ -1147,7 +1157,7 @@
             {#if event.kind === "tool"}
               <div class="test-step mono"><b>{event.tool}</b> {event.text}</div>
             {:else if event.kind === "text" || event.kind === "result"}
-              <div class="test-step" class:result={event.kind === "result"}>{@html renderMarkdownLite(event.text)}</div>
+              <div class="test-step" class:result={event.kind === "result"}><AgentMarkdown text={event.text} /></div>
             {/if}
           {:else}
             <p class="hint">{t("agents.wizard.test.empty")}</p>
@@ -1277,16 +1287,13 @@
   .composer:focus-within { border-color: var(--pane-active-border, #3a6df0); }
   .composer textarea.field { border: 0; padding: 3px; min-height: 72px; }
   .composer .chips, .examples { margin-top: 10px; }
-  select.chip { max-width: min(190px, 100%); field-sizing: content; }
-  select option { background: var(--tabbar-active-bg-solid, #222); }
+  .composer .chips { align-items: center; }
   .composer .button.ai { margin-left: auto; border-color: transparent; background: transparent; }
   .timing { justify-content: space-between; flex-wrap: wrap; }
-  #schedule { max-width: 100%; }
   .timing .group-title { margin: 0; }
   .wizard.in-settings > :not(.settings), .wizard.browsing > :not(.gallery) { display: none; }
   .settings > .group:first-child { margin-top: 0; padding-top: 0; border: 0; }
   .settings .row { flex-wrap: wrap; }
-  .contacts select { min-width: 140px; }
   .wizard-footer.settings, .row.end { justify-content: flex-end; }
   .info { margin: 6px 0 0 22px; }
   .info summary { cursor: pointer; font-size: 11.5px; opacity: .75; }
@@ -1304,7 +1311,6 @@
   .engine-item { padding: 8px 5px; gap: 5px; }
   .engine-item span { min-width: 13px; }
   .engine-item:disabled { cursor: default; opacity: .42; }
-  #agent-model { min-width: 0; }
   .template-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
   .template-bar span { flex: 1; font-weight: 600; }
   .browse { background: none; border: 0; color: inherit; cursor: pointer; padding: 3px 0; font: inherit; }
@@ -1613,10 +1619,6 @@
 
   .ai-note-title {
     font-weight: 600;
-  }
-
-  .field.wide {
-    width: 170px;
   }
 
   .webhook {

@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use super::model::{self, Harness, Owned, SPEC_FILE};
 use super::external::ExternalEntry;
-use super::{checks, claude, codex, copilot, gemini, guard, instructions, json_merge};
+use super::{antigravity, checks, claude, codex, copilot, gemini, guard, instructions, json_merge};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +35,7 @@ const JSON_TARGETS: &[JsonTarget] = &[
     JsonTarget { file: claude::FILE, applies: claude::applies, desired: claude::desired },
     JsonTarget { file: codex::HOOKS_FILE, applies: codex::applies, desired: codex::hooks },
     JsonTarget { file: gemini::FILE, applies: gemini::applies, desired: gemini::desired },
+    JsonTarget { file: antigravity::FILE, applies: antigravity::applies, desired: antigravity::desired },
 ];
 
 /// A file that's Termo's alone, named so: written whole, or taken away.
@@ -63,6 +64,9 @@ fn own_files(spec: &Harness) -> Vec<&'static str> {
     }
     if copilot::applies(spec) {
         files.push(copilot::FILE);
+    }
+    if antigravity::applies(spec) {
+        files.push(antigravity::FILE);
     }
     files
 }
@@ -208,6 +212,7 @@ mod tests {
                 claude::FILE,
                 codex::HOOKS_FILE,
                 gemini::FILE,
+                antigravity::FILE,
                 gemini::POLICY_FILE,
                 copilot::FILE,
                 guard::SCRIPT_FILE,
@@ -229,7 +234,7 @@ mod tests {
         assert_eq!(back, serde_json::from_str::<Value>(settings).unwrap());
         assert_eq!(fs::read_to_string(root.join("CLAUDE.md")).unwrap(), "# Mine\n");
         assert!(!root.join("AGENTS.md").exists());
-        for folder in [".termo", ".codex", ".gemini", ".github"] {
+        for folder in [".termo", ".codex", ".gemini", ".github", ".agents"] {
             assert!(!root.join(folder).exists(), "{folder} is left");
         }
         fs::remove_dir_all(&root).unwrap();

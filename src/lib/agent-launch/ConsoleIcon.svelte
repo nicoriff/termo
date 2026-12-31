@@ -13,7 +13,8 @@
       kind === "gemini" ||
       kind === "copilot" ||
       kind === "grok" ||
-      kind === "opencode"
+      kind === "opencode" ||
+      kind === "antigravity"
       ? kind
       : kind === "pwsh" || kind === "powershell"
         ? "powershell"
@@ -64,6 +65,12 @@
       <path d="M5.2 3L2 8l3.2 5" />
       <path d="M10.8 3L14 8l-3.2 5" />
       <line x1="8" y1="5.2" x2="8" y2="10.8" />
+    </g>
+  {:else if family === "antigravity"}
+    <!-- An arch lifting off the ground, in a blue lighter than Gemini's. -->
+    <g fill="none" stroke="#5bb8ff" stroke-linecap="round">
+      <path d="M2.6 11.6C4.8 10.8 5.4 2.4 8 2.4s3.2 8.4 5.4 9.2" stroke-width="1.9" />
+      <line x1="5.6" y1="14" x2="10.4" y2="14" stroke-width="1.3" opacity="0.6" />
     </g>
   {:else if family === "powershell"}
     <rect x="1" y="2" width="14" height="12" rx="2" fill="#2671be" />

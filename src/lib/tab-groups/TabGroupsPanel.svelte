@@ -13,6 +13,7 @@
   import { themeStore } from "$lib/theme/theme-store.svelte";
   import { GROUP_COLORS, type GroupAlert, type TabGroup } from "./tab-groups";
   import { tabGroupsStore } from "./tab-groups-store.svelte";
+  import { requestCloseTab } from "$lib/layout/close-tab";
   import { consolePortsStore } from "./console-ports.svelte";
 
   /** Every tab group, as an accordion: each one's open tabs (a click brings
@@ -124,7 +125,7 @@
       class="icon-button tab-close"
       title={t("tabs.close")}
       aria-label={t("tabs.close")}
-      onclick={() => workspaceStore.closeTab(loc.tileId, session.id)}
+      onclick={() => requestCloseTab(loc.tileId, session.id)}
     >
       <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.1" /></svg>
     </button>

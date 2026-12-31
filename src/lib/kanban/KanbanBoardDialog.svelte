@@ -9,7 +9,9 @@
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import FolderField from "$lib/agents/FolderField.svelte";
+  import { modelChoices } from "$lib/agents/model-choices";
   import RichSelect from "$lib/agents/RichSelect.svelte";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
   import { DEFAULT_HARNESS, newBoardSettings, newColumnAgent } from "./kanban-model";
   import { kanbanStore, type KanbanDialog } from "./kanban-store.svelte";
 
@@ -28,10 +30,11 @@
   const ENGINES: { id: AgentEngine; hint: MessageKey }[] = [
     { id: "claude", hint: "agents.wizard.engine.claudeHint" },
     { id: "codex", hint: "agents.wizard.engine.codexHint" },
-    { id: "gemini", hint: "agents.wizard.engine.geminiHint" },
+    { id: "antigravity", hint: "agents.wizard.engine.antigravityHint" },
     { id: "copilot", hint: "agents.wizard.engine.copilotHint" },
     { id: "grok", hint: "agents.wizard.engine.grokHint" },
     { id: "opencode", hint: "agents.wizard.engine.opencodeHint" },
+    { id: "gemini", hint: "agents.wizard.engine.geminiHint" },
   ];
 
   const AUTONOMY: { id: AgentAutonomy; title: MessageKey; text: MessageKey }[] = [
@@ -44,7 +47,7 @@
 
   const installed = (engine: AgentEngine) => newTabOptions.agentClis?.[engine] !== false;
   const engineOptions = $derived(
-    ENGINES.map((engine) => ({
+    ENGINES.filter((engine) => engine.id !== "gemini" || installed("gemini")).map((engine) => ({
       value: engine.id,
       title: TOOL_DISPLAY_NAMES[engine.id],
       text: installed(engine.id) ? t(engine.hint) : t("agents.wizard.engine.notInstalled"),
@@ -87,10 +90,6 @@
     agent.engine = engine;
     const list = models[engine];
     if (agent.model && list && !list.some((model) => model.id === agent.model)) agent.model = "";
-  }
-
-  function modelLabel(model: ModelOption): string {
-    return model.note ? `${model.name} · ${model.note}` : model.name;
   }
 
   function close() {
@@ -171,22 +170,13 @@
     </div>
     <div>
       <label class="label" for="kanban-model-{role}">{t("kanban.agents.model")}</label>
-      <select id="kanban-model-{role}" class="field" bind:value={agent.model}>
-        <option value="">{t("agents.wizard.engine.modelDefault")}</option>
-        {#if agent.model && !list.some((model) => model.id === agent.model)}
-          <option value={agent.model}>{t("agents.wizard.engine.modelUnlisted", { model: agent.model })}</option>
-        {/if}
-        {#each list.filter((model) => model.main) as model (model.id)}
-          <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-        {/each}
-        {#if list.some((model) => !model.main)}
-          <optgroup label={t("agents.wizard.engine.modelOthers")}>
-            {#each list.filter((model) => !model.main) as model (model.id)}
-              <option value={model.id} title={model.description}>{modelLabel(model)}</option>
-            {/each}
-          </optgroup>
-        {/if}
-      </select>
+      <SettingDropdown
+        id="kanban-model-{role}"
+        width="100%"
+        value={agent.model}
+        options={modelChoices(list, agent.model, t, t("agents.wizard.engine.modelDefault"))}
+        onpick={(model) => (agent.model = model)}
+      />
     </div>
   </div>
   </div>
@@ -286,12 +276,16 @@
           </div>
           <label class="label" for="kanban-base">{t("kanban.dialog.baseBranch")}</label>
           <p class="hint">{t("kanban.dialog.baseBranchHint")}</p>
-          <select id="kanban-base" class="field" bind:value={settings.baseBranch}>
-            <option value="">{t("kanban.dialog.baseBranchCurrent")}</option>
-            {#each branches ?? [] as branch (branch)}
-              <option value={branch}>{branch}</option>
-            {/each}
-          </select>
+          <SettingDropdown
+            id="kanban-base"
+            width="100%"
+            value={settings.baseBranch}
+            options={[
+              { value: "", label: t("kanban.dialog.baseBranchCurrent") },
+              ...(branches ?? []).map((branch) => ({ value: branch, label: branch })),
+            ]}
+            onpick={(branch) => (settings.baseBranch = branch)}
+          />
         {/if}
 
         <div class="row">

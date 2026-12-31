@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { slide } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n/i18n.svelte";
@@ -45,7 +46,9 @@
 
   let plans = $state<PlansTab>();
   let plansBusy = $state(false);
-  let view = $state<"session" | "period" | "plans">("session");
+  const view = $derived(companionStore.view);
+  // Opens on the plans each time, unless something asks for another view.
+  onDestroy(() => (companionStore.view = "plans"));
 
   const busy = $derived(view === "plans" ? plansBusy : view === "period" ? companionStore.overviewLoading : companionStore.loading);
   const report = $derived(companionStore.report);
@@ -154,7 +157,7 @@
 
   function open(summary: SessionSummary) {
     companionStore.picked = { tool: summary.tool, sessionId: summary.sessionId };
-    view = "session";
+    companionStore.view = "session";
   }
 
   /** What a turn's better version is kept under (see the store). */
@@ -272,14 +275,14 @@
   </header>
 
   <div class="views" role="tablist" aria-label={t("companion.title")}>
-    <button role="tab" aria-selected={view === "session"} class:current={view === "session"} onclick={() => (view = "session")}>
+    <button role="tab" aria-selected={view === "plans"} class:current={view === "plans"} onclick={() => (companionStore.view = "plans")}>
+      {t("companion.plans.title")}
+    </button>
+    <button role="tab" aria-selected={view === "session"} class:current={view === "session"} onclick={() => (companionStore.view = "session")}>
       {t("companion.views.session")}
     </button>
-    <button role="tab" aria-selected={view === "period"} class:current={view === "period"} onclick={() => (view = "period")}>
+    <button role="tab" aria-selected={view === "period"} class:current={view === "period"} onclick={() => (companionStore.view = "period")}>
       {t("companion.views.period")}
-    </button>
-    <button role="tab" aria-selected={view === "plans"} class:current={view === "plans"} onclick={() => (view = "plans")}>
-      {t("companion.plans.title")}
     </button>
   </div>
 

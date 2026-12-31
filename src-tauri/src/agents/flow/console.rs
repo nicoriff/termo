@@ -214,7 +214,6 @@ mod tests {
             } else {
                 Autonomy::Read
             };
-            agent.collaboration.from_consoles = true;
             store::save_in(root, agent).unwrap();
         }
         (hub, runner)
@@ -307,11 +306,11 @@ mod tests {
         let prepared = f.prepare(root, "test", 0).unwrap();
         assert!(prepared.task.contains("new request") && !prepared.task.contains("private"));
         let mut agent = store::get_in(root, "c").unwrap();
-        agent.collaboration.from_consoles = false;
+        agent.enabled = false;
         store::save_in(root, agent.clone()).unwrap();
         assert!(f.prepare(root, "test", 0).is_err());
         assert!(once(&h, &r, "origin", "team_flow_status", &v).is_err());
-        agent.collaboration.from_consoles = true;
+        agent.enabled = true;
         store::save_in(root, agent).unwrap();
         for s in &mut f.plan.stages {
             s.state = "done".into();

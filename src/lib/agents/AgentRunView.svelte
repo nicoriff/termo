@@ -15,7 +15,7 @@
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { agentsStore } from "./agents-store.svelte";
   import { TRIGGER_KEYS, ago, conversationTree, formatDuration, withoutEchoes } from "./agent-spec";
-  import { renderMarkdownLite } from "./markdown-lite";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import RunFailureCard from "./RunFailureCard.svelte";
   import RunNotice from "./RunNotice.svelte";
   import { ENGINE_NAMES } from "./orchestration-spec";
@@ -289,7 +289,7 @@
             {t("agents.orchestration.questions.asks", { agent: agent?.name ?? t("agents.run.deleted") })}
           </span>
         </header>
-        <div class="question-text">{@html renderMarkdownLite(question.question)}</div>
+        <div class="question-text"><AgentMarkdown text={question.question} /></div>
         {#if question.options.length > 0}
           <div class="question-options">
             {#each question.options as option (option)}
@@ -325,18 +325,18 @@
             <span class="step-detail">{event.text}</span>
           </div>
         {:else if event.kind === "text"}
-          <div class="step text">{@html renderMarkdownLite(event.text)}</div>
+          <div class="step text"><AgentMarkdown text={event.text} /></div>
         {:else if event.kind === "result"}
           <div class="step result">
             <div class="step-label">{t("agents.run.result")}</div>
-            {@html renderMarkdownLite(event.text)}
+            <AgentMarkdown text={event.text} />
           </div>
         {:else if event.kind === "stderr"}
           <div class="step stderr">{event.text}</div>
         {:else if event.kind === "question"}
           <div class="step asked">
             <div class="step-label">❓ {t("agents.run.question.asked")}</div>
-            {@html renderMarkdownLite(event.text)}
+            <AgentMarkdown text={event.text} />
           </div>
         {:else if event.kind === "answer"}
           <div class="step asked" class:unanswered={!event.text}>

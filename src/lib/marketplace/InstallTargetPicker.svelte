@@ -16,7 +16,7 @@
   }
 
   const {
-    all = ["claude", "codex", "gemini", "copilot", "grok", "opencode"],
+    all = ["claude", "codex", "gemini", "copilot", "grok", "opencode", "antigravity"],
     supported,
     available,
     value,
@@ -31,6 +31,7 @@
     copilot: "marketplace.targets.copilot",
     grok: "marketplace.targets.grok",
     opencode: "marketplace.targets.opencode",
+    antigravity: "marketplace.targets.antigravity",
   };
 
   function reasonFor(target: AgentTarget): MessageKey | null {

@@ -22,6 +22,7 @@ pub enum Engine {
     Grok,
     #[serde(rename = "opencode")]
     OpenCode,
+    Antigravity,
 }
 
 /// When an agent that may ask the user something mid-task does: never (it
@@ -431,6 +432,7 @@ pub const GIT_SAFETY_ENV: &[(&str, &str)] = &[
 /// - Claude Code: `--add-dir`, with its edit tools denied there.
 /// - Gemini CLI: `--include-directories`, with its writing tools denied there
 ///   by policy.
+/// - Antigravity CLI: `--add-dir`, with writing there denied by its rules.
 /// - Copilot CLI: `--add-dir` only for an agent that doesn't write at all;
 ///   its rules can't deny writes under a folder.
 /// - Codex reads the whole disk already and writes only in its working
@@ -440,7 +442,7 @@ pub const GIT_SAFETY_ENV: &[(&str, &str)] = &[
 /// that runs commands has the whole shell, so it could still write there.
 pub fn extra_read_dirs(spec: &AgentSpec) -> Vec<String> {
     let reaches = match spec.engine {
-        Engine::Claude | Engine::Gemini => true,
+        Engine::Claude | Engine::Gemini | Engine::Antigravity => true,
         Engine::Copilot => spec.autonomy == Autonomy::Read,
         Engine::Codex => true,
         Engine::Grok => false,
@@ -562,7 +564,7 @@ pub fn with_team_server(spec: &AgentSpec, url: &str) -> AgentSpec {
 
 /// The agent's MCP servers a run can be given: one whose name got past
 /// `check` some other way (an agent saved before it) is left out.
-fn usable_servers(spec: &AgentSpec) -> impl Iterator<Item = &McpServer> {
+pub(super) fn usable_servers(spec: &AgentSpec) -> impl Iterator<Item = &McpServer> {
     spec.tools.mcp.iter().filter(|server| is_valid_server_name(&server.name))
 }
 
@@ -616,7 +618,8 @@ pub struct Invocation {
     /// A file the runner writes for this run and removes after it. Gemini
     /// CLI: a policy that leaves out the web tools, passed as `--policy`.
     /// Copilot CLI: its MCP servers, passed as
-    /// `--additional-mcp-config @<file>`.
+    /// `--additional-mcp-config @<file>`. Antigravity CLI: the settings in
+    /// its folder for the run (see antigravity.rs).
     pub settings: Option<String>,
     /// Grok and Gemini CLI: the run as a session over ACP (see acp.rs), which
     /// is how they take its prompt and its MCP servers. Nothing goes through
@@ -637,6 +640,11 @@ pub struct AcpRun {
     /// agent offers. Grok needs it; Gemini CLI uses the login its settings
     /// already name, and the first method it offers would be a different one.
     pub sign_in: bool,
+    /// The model to set once the session is open, for a CLI that takes it
+    /// nowhere else.
+    pub model: Option<String>,
+    /// Antigravity CLI's, which has ways of its own (see acp.rs).
+    pub antigravity: bool,
 }
 
 /// `system_prompt_file`: where the runner wrote the agent's logic (Claude
@@ -655,6 +663,7 @@ pub fn build_invocation(
         Engine::Copilot => copilot_invocation(spec, context, secrets),
         Engine::Grok => grok_invocation(spec, context, secrets),
         Engine::OpenCode => opencode_invocation(spec, context, secrets),
+        Engine::Antigravity => super::antigravity::invocation(spec, context, secrets),
     }
 }
 
@@ -891,6 +900,8 @@ fn gemini_invocation(spec: &AgentSpec, context: Option<&str>, secrets: &HashMap<
             autonomy: spec.autonomy,
             web: spec.tools.web,
             sign_in: false,
+            model: None,
+            antigravity: false,
         }),
     }
 }
@@ -1100,6 +1111,8 @@ fn grok_invocation(spec: &AgentSpec, context: Option<&str>, secrets: &HashMap<St
             autonomy: spec.autonomy,
             web: spec.tools.web,
             sign_in: true,
+            model: None,
+            antigravity: false,
         }),
     }
 }
@@ -1151,6 +1164,8 @@ fn opencode_invocation(spec: &AgentSpec, context: Option<&str>, secrets: &HashMa
             autonomy: spec.autonomy,
             web: spec.tools.web,
             sign_in: false,
+            model: None,
+            antigravity: false,
         }),
     }
 }
@@ -1272,9 +1287,9 @@ pub fn copilot_foreign_server_args(spec: &AgentSpec, configs: &[serde_json::Valu
     names.into_iter().map(|name| format!("--disable-mcp-server={name}")).collect()
 }
 
-/// Codex, Gemini CLI, Copilot CLI and Grok have no way of adding to the
+/// Codex, Gemini CLI, Copilot CLI, Grok and Antigravity CLI have no way of adding to the
 /// system prompt, so the logic goes ahead of the task in the prompt itself.
-fn codex_prompt(spec: &AgentSpec, context: Option<&str>) -> String {
+pub(super) fn codex_prompt(spec: &AgentSpec, context: Option<&str>) -> String {
     let task = with_context(&spec.task, context);
     if spec.instructions.trim().is_empty() {
         return task;

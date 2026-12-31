@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
   import { openLink } from "$lib/core/links";
   import { encode } from "uqr";
   import { t } from "$lib/i18n/i18n.svelte";
@@ -225,6 +226,22 @@
       // The address is on screen, selectable.
     }
   }
+
+  /** From the command palette: with the panel open, which shows the address
+   * to use, or what went wrong. */
+  function turnAccess(on: boolean) {
+    open = true;
+    message = null;
+    schedule();
+    void act(() => setRemoteEnabled(on));
+  }
+
+  $effect(() => {
+    const asked = uiRequests.waiting("remoteAccess");
+    if (!asked) return;
+    uiRequests.done();
+    untrack(() => turnAccess(asked.on));
+  });
 
   function connectOther() {
     close();

@@ -24,6 +24,7 @@
   import { aiEngine } from "./ai-engine.svelte";
   import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import FlowPanel from "./FlowPanel.svelte";
   import type { Plan } from "./team-plan";
   import TeamChat from "./TeamChat.svelte";
@@ -301,11 +302,12 @@
         {/if}
         {#if stats}
           <div class="stats">
-            <span>
-              {stats.maxRunsPerDay > 0
-                ? t("agents.projects.view.runsTodayOf", { n: String(stats.runsToday), max: String(stats.maxRunsPerDay) })
-                : t("agents.projects.view.runsToday", { n: String(stats.runsToday) })}
-            </span>
+            <span>{t("agents.projects.view.runsToday", { n: String(stats.runsToday) })}</span>
+            {#if stats.maxRunsPerDay > 0}
+              <span>
+                {t("agents.projects.view.automaticToday", { n: String(stats.automaticToday), max: String(stats.maxRunsPerDay) })}
+              </span>
+            {/if}
             <span>{t("agents.projects.view.costToday", { cost: stats.costToday.toFixed(2) })}</span>
             <span>{t("agents.projects.view.costWeek", { cost: stats.costWeek.toFixed(2) })}</span>
           </div>
@@ -393,7 +395,7 @@
           {#if improving}<span class="muted working">{t("agents.projects.view.improve.thinking")}</span>{/if}
         </div>
         {#if improvement}
-          <div class="ai-note">{improvement.summary}</div>
+          <div class="ai-note"><AgentMarkdown text={improvement.summary} /></div>
           {#each improvement.suggestions as suggestion, index (index)}
             {@const agent = nameOf(suggestion.agentId)}
             <div class="suggestion">

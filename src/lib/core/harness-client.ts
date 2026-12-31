@@ -4,7 +4,7 @@ import type { AgentEngine } from "./agents-client";
 import type { PlanStep } from "./orchestration-client";
 
 /** See src-tauri/src/harness and src-tauri/src/commands/harness_commands.rs. */
-export type HarnessAgent = "claude" | "codex" | "gemini" | "copilot" | "grok";
+export type HarnessAgent = "claude" | "codex" | "antigravity" | "copilot" | "grok" | "gemini";
 export type PathAccess = "noEdit" | "noRead";
 export type CommandDecision = "allow" | "ask" | "deny";
 

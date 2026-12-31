@@ -34,6 +34,12 @@ pub fn command() -> String {
     format!("git -c 'alias.termo-checks=!sh {SCRIPT_FILE}' termo-checks")
 }
 
+/// The same for Antigravity CLI, which runs its hooks in cmd.exe or sh (both
+/// read double quotes) and whose words for the answer are others.
+pub fn antigravity_command() -> String {
+    format!("git -c \"alias.termo-checks=!sh {SCRIPT_FILE}\" termo-checks antigravity")
+}
+
 /// Why the agent was sent back, when only a reason can be given.
 pub fn reason(checks: &[Check]) -> String {
     let list = checks.iter().map(|check| format!("`{}`", check.command)).collect::<Vec<_>>().join(", ");
@@ -72,6 +78,20 @@ pub fn script(checks: &[Check]) -> Option<String> {
 # runs in git's own sh at the repository's root, whatever shell the agent
 # uses. A failure is a block decision on stdout, with exit code 0, which no
 # shell in between can change (PowerShell turns exit code 2 into 1).
+
+# Antigravity CLI: the same answer in its own words. A turn the user stopped
+# or that failed isn't sent on, nor one sent on three times already.
+if [ \"$1\" = antigravity ]; then
+  case \"$(cat)\" in
+    *'\"USER_CANCELED\"'*|*'\"terminationReason\":\"ERROR\"'*|*'\"executionNum\":'[3-9]*|*'\"executionNum\":'[1-9][0-9]*)
+      printf '{{\"decision\":\"stop\"}}\\n'
+      exit 0 ;;
+  esac
+  answer=$(sh \"$0\")
+  [ -n \"$answer\" ] || answer='{{\"decision\":\"stop\"}}'
+  printf '%s\\n' \"$answer\" | sed 's/^{{\"decision\":\"block\"/{{\"decision\":\"continue\"/'
+  exit 0
+fi
 
 # A turn that changed nothing (it only answered a question) isn't checked.
 if git diff --quiet HEAD 2>/dev/null && [ -z \"$(git ls-files --others --exclude-standard)\" ]; then

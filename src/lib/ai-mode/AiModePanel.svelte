@@ -12,6 +12,7 @@
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
   import { focusNextPending } from "./next-pending";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
 
   const STATUSES: AiSessionStatus[] = ["running", "awaiting", "error", "finished"];
   const LABEL_KEYS: Record<AiSessionStatus, MessageKey> = {
@@ -74,6 +75,14 @@
     openStatus = openStatus === status ? null : status;
     highlighted = 0;
   }
+
+  $effect(() => {
+    const asked = uiRequests.waiting("aiList");
+    if (!asked) return;
+    uiRequests.done();
+    openStatus = asked.status;
+    highlighted = 0;
+  });
 
   function pick(sessionId: string) {
     openStatus = null;

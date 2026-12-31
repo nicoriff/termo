@@ -6,6 +6,10 @@
   import { startTeamMission, type AgentSpec } from "$lib/core/agents-client";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { kanbanStore } from "$lib/kanban/kanban-store.svelte";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
+  import { engineModels } from "./engine-models.svelte";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
+  import { modelChoices } from "./model-choices";
   import TeamFlowGraph from "./TeamFlowGraph.svelte";
   import { stepDisplay } from "./team-display";
   import { agentsStore } from "./agents-store.svelte";
@@ -47,6 +51,13 @@
   const current = $derived(plan.stages[index]);
   const signals = $derived(plan.stages.map(stepDisplay));
   const source = $derived(agents.find(a=>a.id===policy));
+  const memberChoices = $derived(members.map(a=>({value:a.id,label:`${a.name} · ${a.engine}`})));
+  const memberModels = (id:string,value:string)=> modelChoices(modelsOf(id),value,t,t("agents.teams.flow.memberModel"));
+  const engineOf = (id:string)=> agents.find(a=>a.id===id)?.engine;
+  const modelsOf = (id:string)=> { const engine=engineOf(id); return engine ? engineModels.lists[engine] : undefined; };
+  $effect(()=>{
+    for (const id of [current?.agent, assigned]) { const engine=id && engineOf(id); if (engine) engineModels.load(engine); }
+  });
   const name = (id:string)=> agents.find(a=>a.id===id)?.name ?? id;
   const chosen = $derived(strategy==="auto"?suggest(draft.goal):strategy);
   const card = $derived(cards.find(c=>c.key===plan.card));
@@ -121,16 +132,10 @@
   });
 </script>
 
-{#snippet options()}
-  {#each members as a}<option value={a.id}>{a.name} · {a.engine}</option>{/each}
-{/snippet}
-
 <div class="desk">
   <div class="row">
-    <select aria-label={label("history")} value={selected} onchange={e=>select(e.currentTarget.value)}>
-      <option value="">{label("new")}</option>
-      {#each desk.flows as f}<option value={f.id}>{new Date(f.started).toLocaleString()} · {f.plan.goal.slice(0,60)}</option>{/each}
-    </select>
+    <SettingDropdown width="auto" label={label("history")} value={selected} onpick={select}
+      options={[{value:"",label:label("new")},...desk.flows.map(f=>({value:f.id,label:`${new Date(f.started).toLocaleString()} · ${f.plan.goal.slice(0,60)}`}))]}/>
     {#if flow && !flow.plan.adaptive}<button onclick={()=>reuse(flow!.plan)}>{label("repeat")}</button>{/if}
     {#if desk.repeat}
       <button title={desk.repeat.plan.goal} onclick={()=>reuse(desk.repeat!.plan)}>↻ {new Date(desk.repeat.next).toLocaleString()}</button>
@@ -153,20 +158,20 @@
       </details>
     {/if}
     {#if cards.length}
-      <select aria-label={label("card")} value={draft.card} onchange={e=>{
-        draft.card=e.currentTarget.value;
-        if(card) draft.goal=[card.task.title,card.task.spec,card.task.successCriteria].filter(Boolean).join("\n");
-      }}>
-        <option value="">{label("card")}</option>
-        {#each cards as c}<option value={c.key}>{c.b.name} · #{c.task.number} {c.task.title}</option>{/each}
-      </select>
+      <SettingDropdown width="auto" label={label("card")} value={draft.card}
+        options={[{value:"",label:label("card")},...cards.map(c=>({value:c.key,label:`${c.b.name} · #${c.task.number} ${c.task.title}`}))]}
+        onpick={key=>{
+          draft.card=key;
+          if(card) draft.goal=[card.task.title,card.task.spec,card.task.successCriteria].filter(Boolean).join("\n");
+        }}/>
     {/if}
     <textarea rows="3" aria-label={label("goal")} placeholder={label("goal")} bind:value={draft.goal}></textarea>
     <div class="row">
-      <select aria-label={label("strategy")} bind:value={strategy}>
-        {#each strategies as k}<option value={k}>{label(k)}{k==="auto"?" · "+label(chosen):""}</option>{/each}
-      </select>
-      {#if chosen==="debate"}<label>{label("rounds")} <select bind:value={rounds}>{#each [2,3,4] as n}<option value={n}>{n}</option>{/each}</select></label>{/if}
+      <SettingDropdown width="auto" label={label("strategy")} value={strategy} onpick={k=>strategy=k}
+        options={strategies.map(k=>({value:k as Strategy,label:label(k)+(k==="auto"?" · "+label(chosen):"")}))}/>
+      {#if chosen==="debate"}<span class="pair">{label("rounds")}
+        <SettingDropdown width="auto" label={label("rounds")} value={String(rounds)} onpick={n=>rounds=Number(n)}
+          options={["2","3","4"].map(n=>({value:n,label:n}))}/></span>{/if}
       <button class:primary={chosen!==draft.strategy || (chosen==="debate" && rounds!==generatedRounds)} onclick={generate}>{label("replace")}</button>
       <button disabled={!members.length || draft.stages.length>=32} onclick={()=>{
         draft.stages.push(stage(members[0].id,label("work"),current?[index]:[]));focus(draft.stages.length-1);
@@ -199,7 +204,8 @@
       </details>
       {#if !flow.plan.adaptive}
       <div class="row">
-        <select aria-label={label("reviewer")} bind:value={reviewer}><option value="">—</option>{@render options()}</select>
+        <SettingDropdown width="auto" label={label("reviewer")} value={reviewer} onpick={id=>reviewer=id}
+          options={[{value:"",label:"—"},...memberChoices]}/>
         <button disabled={!reviewer} onclick={()=>call("review",{agent:reviewer,task:label("review")})}>+ {label("reviewer")}</button>
       </div>
       {/if}
@@ -224,8 +230,10 @@
       </div>
       {#if !flow}
         <div class="row">
-          <select aria-label={label("agent")} bind:value={current.agent} onchange={()=>current.model=""}>{@render options()}</select>
-          <input aria-label={label("model")} placeholder={label("model")} bind:value={current.model}/>
+          <SettingDropdown width="auto" label={label("agent")} value={current.agent} options={memberChoices}
+            onpick={id=>{current.agent=id;current.model=""}}/>
+          <SettingDropdown width="auto" label={label("model")} value={current.model}
+            options={memberModels(current.agent,current.model)} onpick={id=>current.model=id}/>
           <label><input type="checkbox" bind:checked={current.read}/> {label("read")}</label>
           <label><input type="checkbox" bind:checked={current.gate}/> {label("gate")}</label>
         </div>
@@ -249,8 +257,10 @@
               <button onclick={()=>call("stop")}>{label("stop")}</button>
             {:else if current.state!=="done"}
               {#if !plan.adaptive}
-              <select aria-label={label("agent")} bind:value={assigned} onchange={()=>model=""}>{@render options()}</select>
-              <input placeholder={label("model")} aria-label={label("model")} bind:value={model}/>
+              <SettingDropdown width="auto" label={label("agent")} value={assigned} options={memberChoices}
+                onpick={id=>{assigned=id;model=""}}/>
+              <SettingDropdown width="auto" label={label("model")} value={model}
+                options={memberModels(assigned,model)} onpick={id=>model=id}/>
               <button onclick={()=>call("assign",{agent:assigned,model})}>{label("assign")}</button>
               {/if}
               {@const action=current.state==="failed"?"retry":current.state==="held"?"approve":"hold"}
@@ -264,19 +274,16 @@
         {#if current.verdict}<small>{t(("agents.teams.dynamic."+current.verdict) as MessageKey)}</small>{/if}
         {#if current.retryAt && current.state==="queued"}<small>{t("agents.teams.dynamic.retrying")}</small>{/if}
         {#if current.result}
-          <pre>{message(current.result)}</pre>
+          <div class="answer"><AgentMarkdown text={message(current.result)} /></div>
           <div class="row">
             <button onclick={()=>{notes=[notes,current.result].filter(Boolean).join("\n");memoryOpen=true}}>{label("pin")}</button>
             {#if card}<button disabled={busy} onclick={()=>external(()=>kanbanStore.noteTask(card!.b.id,card!.task.id,current.result!))}>{label("publish")}</button>{/if}
           </div>
           {#if current.state==="done"}
             <div class="row">
-              <select aria-label={label("handoff")} bind:value={target}>
-                <option value="">{label("handoff")}</option>
-                {#each agentsStore.teams.filter(a=>a.id!==projectId && a.entryAgentId) as team}
-                  <option value={team.id}>{team.name}</option>
-                {/each}
-              </select>
+              <SettingDropdown width="auto" label={label("handoff")} value={target} onpick={id=>target=id}
+                options={[{value:"",label:label("handoff")},
+                  ...agentsStore.teams.filter(a=>a.id!==projectId && a.entryAgentId).map(team=>({value:team.id,label:team.name}))]}/>
               <button disabled={!target || busy} onclick={()=>external(async()=>{
                 const run=await startTeamMission(target,label("review")+"\n\n"+current.result);
                 workspaceStore.openAgentRun(run.agentId,run.id,agentsStore.agents.find(a=>a.id===run.agentId)?.name??"");
@@ -314,9 +321,8 @@
   <details>
     <summary>{label("contacts")}</summary>
     <div class="row">
-      <select aria-label={label("agent")} value={policy} onchange={e=>{
-        policy=e.currentTarget.value; contacts=[...(source?.collaboration.contacts??[])];
-      }}><option value="">—</option>{@render options()}</select>
+      <SettingDropdown width="auto" label={label("agent")} value={policy} options={[{value:"",label:"—"},...memberChoices]}
+        onpick={id=>{policy=id;contacts=[...(source?.collaboration.contacts??[])]}}/>
       {#if source}
         <small>{label("policy")}</small>
         {#each members.filter(a=>a.id!==policy) as a}
@@ -332,16 +338,18 @@
   .desk,section {display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere;--edge:var(--tabbar-border,#555);--accent:var(--pane-active-border,#3a6df0)}
   .row,label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   section,details {border:1px solid var(--edge);border-radius:9px;padding:12px}
-  summary,button,select {cursor:pointer}
+  .pair {display:inline-flex;align-items:center;gap:6px}
+  summary,button {cursor:pointer}
   summary {padding:3px 0}
   details[open] summary {margin-bottom:10px}
-  textarea,select,input,button {box-sizing:border-box;max-width:100%;font:inherit;color:inherit;background:var(--terminal-bg,#222);border:1px solid var(--edge);border-radius:6px;padding:6px 9px}
+  textarea,input,button {box-sizing:border-box;max-width:100%;font:inherit;color:inherit;background:var(--terminal-bg,#222);border:1px solid var(--edge);border-radius:6px;padding:6px 9px}
   input[type=number]{width:85px}
   textarea {width:100%;resize:vertical;display:block;margin:5px 0}
   .primary {background:var(--accent);color:white}
   button:hover:not(:disabled),button.selected {outline:2px solid var(--accent);outline-offset:1px}
   button:disabled {opacity:.48;cursor:default}
   small {opacity:.78;font-size:.94em}
+  .answer {max-height:32em;overflow:auto}
   pre {white-space:pre-wrap;overflow:auto;max-height:18em;font:inherit;user-select:text}
   [role=alert]{color:#e06b62}
 </style>

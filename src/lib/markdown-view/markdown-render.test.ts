@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkTarget, renderMarkdownDocument, slugify } from "./markdown-render";
+import { linkTarget, plainAnswer, renderAnswer, renderMarkdownDocument, slugify } from "./markdown-render";
 
 describe("renderMarkdownDocument", () => {
   it("renders GitHub's flavour", () => {
@@ -47,5 +47,28 @@ describe("slugify", () => {
   it("makes GitHub-style ids", () => {
     expect(slugify("What's next? (v2)")).toBe("whats-next-v2");
     expect(slugify("Próximos pasos")).toBe("próximos-pasos");
+  });
+});
+
+describe("renderAnswer", () => {
+  it("shows tables, nested lists and code, and keeps line breaks", () => {
+    const html = renderAnswer("## Paso 1\n\n| Capa | Archivos |\n|---|---:|\n| `API` | 4 |\n\n- uno\n  - dos\n\nuna\notra");
+    expect(html).toContain("<h2>Paso 1</h2>");
+    expect(html).toContain("<td><code>API</code></td>");
+    expect(html).toContain('<td align="right">4</td>');
+    expect(html).toMatch(/<li>uno\s*<ul>\s*<li>dos<\/li>/);
+    expect(html).toContain("una<br>otra");
+  });
+
+  it("runs nothing and loads nothing by itself", () => {
+    const html = renderAnswer('<img src=x onerror="alert(1)"> ![pic](https://e.com/a.png?q=1) [x](javascript:alert(1)) [f](src/a.ts) [w](https://e.com)');
+    expect(html).not.toContain("<img");
+    expect(html).not.toMatch(/\shref=/);
+    expect(html).not.toContain('data-href="javascript');
+    expect(html.match(/data-href="([^"]+)"/g)).toEqual(['data-href="https://e.com/a.png?q=1"', 'data-href="https://e.com"']);
+  });
+
+  it("makes a preview without the marks", () => {
+    expect(plainAnswer("## Paso 1\n\n**Recomiendo** usar `git` &\n- a\n- b")).toBe("Paso 1 Recomiendo usar git & a b");
   });
 });

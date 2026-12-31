@@ -281,31 +281,8 @@ export class TerminalInstance {
         return false;
       }
 
-      if (eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("zoomTile"))) {
-        event.preventDefault();
-        if (event.key === "ArrowUp") {
-          workspaceStore.zoomFocused();
-        } else {
-          workspaceStore.unzoom();
-        }
-        return false;
-      }
-
-      if (eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("cycleTab"), { ignore: ["shift"] })) {
-        event.preventDefault();
-        workspaceStore.cycleTab(event.shiftKey ? -1 : 1);
-        return false;
-      }
-
-      // The exclude guard keeps AltGr chords (reported as Ctrl+Alt on
-      // Spanish/Latin keyboard layouts) from also opening a tab, no matter
-      // what the user remaps "new tab" to.
-      if (eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("newTab"), { exclude: ["alt"] })) {
-        event.preventDefault();
-        workspaceStore.newTabLikeFocused();
-        return false;
-      }
-
+      // The tabs' and tiles' shortcuts are the window's (see MainWindow):
+      // they work in every kind of tab and never get here.
       return true;
     });
 

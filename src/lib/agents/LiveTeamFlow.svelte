@@ -3,6 +3,7 @@
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { stepDisplay } from "./team-display";
   import { followStep } from "./team-activity";
+  import AgentMarkdown from "./AgentMarkdown.svelte";
   import TeamFlowGraph from "./TeamFlowGraph.svelte";
   import type { FlowSummary } from "./team-timeline";
 
@@ -56,7 +57,7 @@
     {#if step.state==="queued" && step.retryAt}<small>{text("retrying")}</small>{/if}
     {#if activity}<div>{activity}</div>{/if}
     {#if step.result && index!== (flow.ended?flow.steps.length-1:-1)}
-      <div class="excerpt">{step.result==="interrupted"?label("interrupted"):step.result}</div>
+      <div class="excerpt"><AgentMarkdown text={step.result==="interrupted"?label("interrupted"):step.result} /></div>
     {/if}
     {#if flow.paused && flow.steps[0]?.phase==="planning" && flow.steps[0].state==="done" && !flow.steps.slice(1).some(s=>s.run)}
       <span>{text("planReady")}</span>

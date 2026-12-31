@@ -3,7 +3,6 @@
   import type { AiSessionStatus } from "$lib/ai-mode/classifier";
   import { sessionFolder, workspaceStore } from "./workspace-store.svelte";
   import { worktreeStore } from "$lib/worktree/worktree-store.svelte";
-  import { isInside } from "$lib/worktree/worktree-model";
   import { appConfigStore } from "$lib/core/app-config.svelte";
   import { isMac } from "$lib/core/platform";
   import { formatKeybindingLabel } from "$lib/core/shortcuts";
@@ -14,11 +13,10 @@
   import { themeStore } from "$lib/theme/theme-store.svelte";
   import { tabPalette } from "$lib/theme/theme-paint";
   import { tabColorIndex } from "./tab-colors";
+  import { requestCloseTab } from "./close-tab";
   import type { ShellInfo } from "$lib/core/types";
   import {
     dropZoneAt,
-    collectSessions,
-    fileName,
     isConsoleTab,
     type DropZone,
     type PaneInsets,
@@ -40,7 +38,7 @@
   import { fly } from "svelte/transition";
   import { cubicOut } from "svelte/easing";
   import { requestAgentLaunch, requestLaunch } from "$lib/agent-launch/request-launch";
-  import { TOOL_IDS, type ToolId } from "$lib/ai-mode/pattern-table";
+  import { listedTools, type ToolId } from "$lib/ai-mode/pattern-table";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import { menuKeys } from "$lib/core/menu-keys";
@@ -123,7 +121,7 @@
 
   const shells = $derived(newTabOptions.shells);
   const agentClis = $derived(newTabOptions.agentClis);
-  const AGENTS = TOOL_IDS;
+  const AGENTS = $derived(listedTools(newTabOptions.agentClis));
 
   /** Asks where to run it first, in this tile rather than the focused one. */
   function pickAgent(tool: ToolId, args?: string[]) {
@@ -758,17 +756,6 @@
     if (worktree) worktreeStore.openFinish({ path: worktree.path });
   }
 
-  /** Whether another tab of the window is in that worktree too. */
-  function othersInWorktree(path: string, sessionId: string): boolean {
-    const root = workspaceStore.root;
-    if (!root) return false;
-    return collectSessions(root).some((loc) => {
-      if (loc.session.id === sessionId) return false;
-      const folder = sessionFolder(loc.session);
-      return !!folder && isInside(folder, path);
-    });
-  }
-
   function closeFromTabMenu(event: Event) {
     const sessionId = tabMenu?.sessionId;
     closeTabMenu();
@@ -777,19 +764,7 @@
 
   function closeTab(event: Event, sessionId: string) {
     event.stopPropagation();
-    // A file with unsaved changes asks first (see CloseFileDialog).
-    const session = tile.sessions.find((candidate) => candidate.id === sessionId);
-    if (session?.filePath && fileTabs.isDirty(sessionId)) {
-      uiState.requestCloseFile({ tileId: tile.id, sessionId, name: fileName(session.filePath) });
-      return;
-    }
-    // The last tab in a worktree Termo made asks what becomes of it.
-    const worktree = session && isConsoleTab(session) ? worktreeStore.forFolder(sessionFolder(session)) : undefined;
-    if (worktree?.ours && !othersInWorktree(worktree.path, sessionId)) {
-      worktreeStore.openFinish({ path: worktree.path, closing: { tileId: tile.id, sessionId } });
-      return;
-    }
-    workspaceStore.closeTab(tile.id, sessionId);
+    requestCloseTab(tile.id, sessionId);
   }
 
   // Moves the shell picker to <body> so it escapes .tile-chrome's stacking

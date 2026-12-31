@@ -26,7 +26,8 @@ const KEEP_VERSIONS: usize = 30;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProjectLimits {
-    /// Runs a day for all its agents together (tests don't count); 0: no limit.
+    /// Runs a day that start on their own, for all its agents together (see
+    /// `automatic`); 0: no limit. The dialog never shows that 0.
     pub max_runs_per_day: u32,
 }
 
@@ -42,7 +43,11 @@ pub struct Project {
     pub work_dir: String,
     /// A team: its agents only talk among themselves and share its own board.
     pub isolated: bool,
+    /// Shared with consoles: every member that is on can be reached from
+    /// them, whatever each one says (see console_bridge.rs).
     pub console_missions: bool,
+    /// With it shared, the members that run commands too.
+    pub consoles_may_run: bool,
     pub swarm: bool,
     /// The agent "Run project" starts.
     pub entry_agent_id: String,
@@ -96,6 +101,10 @@ pub fn save_in(root: &Path, mut project: Project) -> anyhow::Result<Vec<Project>
     if !project.isolated {
         project.console_missions = false;
         project.swarm = false;
+    }
+    // Shared again later, that has to be allowed again.
+    if !project.console_missions {
+        project.consoles_may_run = false;
     }
     let dir = project_dir(root, &project.id)?;
     fs::create_dir_all(&dir)?;
@@ -193,6 +202,8 @@ pub fn runs_of(root: &Path, project_id: &str) -> Vec<RunRecord> {
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub runs_today: u32,
+    /// The ones among them that count against the limit.
+    pub automatic_today: u32,
     pub cost_today: f64,
     /// The last week's cost, today included.
     pub cost_week: f64,
@@ -203,6 +214,13 @@ fn counts(run: &RunRecord) -> bool {
     run.trigger != RunTrigger::Test
 }
 
+/// Whether a run starts on its own — a schedule, a change in a folder,
+/// another agent — with nobody watching what it spends. The ones the user
+/// asks for are never held back by the daily limit.
+fn automatic(trigger: RunTrigger) -> bool {
+    trigger != RunTrigger::Test && !super::run_questions::attended(trigger)
+}
+
 pub fn stats(root: &Path, project: &Project, now_ms: i64) -> Stats {
     let today = today_start_ms(now_ms);
     let week = today - 6 * 86_400_000;
@@ -210,20 +228,22 @@ pub fn stats(root: &Path, project: &Project, now_ms: i64) -> Stats {
     let cost_since = |from: i64| runs.iter().filter(|run| run.started_at >= from).filter_map(|run| run.cost_usd).sum();
     Stats {
         runs_today: runs.iter().filter(|run| counts(run) && run.started_at >= today).count() as u32,
+        automatic_today: runs.iter().filter(|run| automatic(run.trigger) && run.started_at >= today).count() as u32,
         cost_today: cost_since(today),
         cost_week: cost_since(week),
         max_runs_per_day: project.limits.max_runs_per_day,
     }
 }
 
-/// Refuses a run of an agent whose project already made its runs for today.
-pub fn check_daily_limit(root: &Path, spec: &AgentSpec) -> Result<(), String> {
-    if spec.project_id.is_empty() {
+/// Refuses a run that starts on its own when its agent's project already
+/// made its automatic runs for today.
+pub fn check_daily_limit(root: &Path, spec: &AgentSpec, trigger: RunTrigger) -> Result<(), String> {
+    if spec.project_id.is_empty() || !automatic(trigger) {
         return Ok(());
     }
     let Some(project) = get_in(root, &spec.project_id) else { return Ok(()) };
     let limit = project.limits.max_runs_per_day;
-    if limit > 0 && stats(root, &project, now_millis()).runs_today >= limit {
+    if limit > 0 && stats(root, &project, now_millis()).automatic_today >= limit {
         return Err(tr(Msg::ProjectDailyLimit(limit)));
     }
     Ok(())
@@ -432,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn todays_runs_count_against_the_limit_and_tests_dont() {
+    fn only_todays_automatic_runs_count_against_the_limit_and_are_stopped_by_it() {
         let root = temp_root("limit");
         save_in(&root, Project { limits: ProjectLimits { max_runs_per_day: 2 }, ..project("p", "P") }).unwrap();
         store::save_in(&root, agent("a", "p")).unwrap();
@@ -444,10 +464,17 @@ mod tests {
         assert_eq!(stats.runs_today, 1);
         assert!((stats.cost_today - 0.75).abs() < 1e-9);
         assert!((stats.cost_week - 0.75).abs() < 1e-9);
-        assert!(check_daily_limit(&root, &agent("a", "p")).is_ok());
+        assert_eq!(stats.automatic_today, 0);
         store::save_run_in(&root, &run("a", "r3", now - 800, RunTrigger::Schedule, 0.0)).unwrap();
-        assert!(check_daily_limit(&root, &agent("a", "p")).is_err());
-        assert!(check_daily_limit(&root, &agent("x", "")).is_ok());
+        assert!(check_daily_limit(&root, &agent("a", "p"), RunTrigger::Schedule).is_ok());
+        store::save_run_in(&root, &run("a", "r4", now - 700, RunTrigger::Agent, 0.0)).unwrap();
+        for own in [RunTrigger::Schedule, RunTrigger::Watch, RunTrigger::Git, RunTrigger::Webhook, RunTrigger::Chain, RunTrigger::Agent, RunTrigger::Message] {
+            assert!(check_daily_limit(&root, &agent("a", "p"), own).is_err(), "{own:?}");
+        }
+        for asked in [RunTrigger::Manual, RunTrigger::Test, RunTrigger::Console, RunTrigger::Orchestrator, RunTrigger::Kanban] {
+            assert!(check_daily_limit(&root, &agent("a", "p"), asked).is_ok(), "{asked:?}");
+        }
+        assert!(check_daily_limit(&root, &agent("x", ""), RunTrigger::Schedule).is_ok());
         let _ = fs::remove_dir_all(root);
     }
 

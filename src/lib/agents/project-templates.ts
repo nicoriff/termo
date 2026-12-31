@@ -1,7 +1,8 @@
 import type { AfterOutcome, AgentAutonomy, AgentSchedule, AgentSpec, Project } from "$lib/core/agents-client";
 import type { MessageKey } from "$lib/i18n/translate";
 import { newAgentSpec } from "./agent-spec";
-import { newProject } from "./project-spec";
+import { DEFAULT_DAILY_RUNS, newProject } from "./project-spec";
+import type { Seat } from "./team-models";
 
 /** One agent of a project template. Its texts are catalog keys, so the
  * template reads in the user's language; other members are named by key. */
@@ -9,6 +10,8 @@ interface TemplateMember {
   key: string;
   icon: string;
   autonomy: AgentAutonomy;
+  /** What engine and model to suggest for it (see team-models.ts). */
+  seat: Seat;
   web?: boolean;
   schedule?: AgentSchedule;
   contacts?: string[];
@@ -29,9 +32,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🧠",
     entry: "lead",
     members: [
-      { key: "lead", icon: "🧭", autonomy: "edit", contacts: ["design", "qa"] },
-      { key: "design", icon: "📐", autonomy: "read" },
-      { key: "qa", icon: "🧪", autonomy: "read" },
+      { key: "lead", icon: "🧭", autonomy: "edit", seat: { weight: "deep", engine: 0 }, contacts: ["design", "qa"] },
+      { key: "design", icon: "📐", autonomy: "read", seat: { weight: "deep", engine: 1 } },
+      { key: "qa", icon: "🧪", autonomy: "read", seat: { weight: "balanced", engine: 2 } },
     ],
   },
   {
@@ -39,9 +42,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🏆",
     entry: "judge",
     members: [
-      { key: "judge", icon: "⚖️", autonomy: "read", contacts: ["minimal", "scalable"] },
-      { key: "minimal", icon: "🪶", autonomy: "read" },
-      { key: "scalable", icon: "🧱", autonomy: "read" },
+      { key: "judge", icon: "⚖️", autonomy: "read", seat: { weight: "deep", engine: 0 }, contacts: ["minimal", "scalable"] },
+      { key: "minimal", icon: "🪶", autonomy: "read", seat: { weight: "balanced", engine: 1 } },
+      { key: "scalable", icon: "🧱", autonomy: "read", seat: { weight: "balanced", engine: 2 } },
     ],
   },
   {
@@ -49,8 +52,8 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🤝",
     entry: "product",
     members: [
-      { key: "product", icon: "🎯", autonomy: "read", contacts: ["engineering"], board: true },
-      { key: "engineering", icon: "⚙️", autonomy: "read", contacts: ["product"], board: true },
+      { key: "product", icon: "🎯", autonomy: "read", seat: { weight: "balanced", engine: 0 }, contacts: ["engineering"], board: true },
+      { key: "engineering", icon: "⚙️", autonomy: "read", seat: { weight: "balanced", engine: 1 }, contacts: ["product"], board: true },
     ],
   },
   {
@@ -58,9 +61,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "💬",
     entry: "proposal",
     members: [
-      { key: "proposal", icon: "💡", autonomy: "read" },
-      { key: "challenge", icon: "🔎", autonomy: "read", after: { key: "proposal", on: "success" } },
-      { key: "arbiter", icon: "⚖️", autonomy: "read", after: { key: "challenge", on: "success" } },
+      { key: "proposal", icon: "💡", autonomy: "read", seat: { weight: "balanced", engine: 0 } },
+      { key: "challenge", icon: "🔎", autonomy: "read", seat: { weight: "deep", engine: 1 }, after: { key: "proposal", on: "success" } },
+      { key: "arbiter", icon: "⚖️", autonomy: "read", seat: { weight: "deep", engine: 2 }, after: { key: "challenge", on: "success" } },
     ],
   },
   {
@@ -68,10 +71,10 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🐝",
     entry: "plan",
     members: [
-      { key: "plan", icon: "🗺️", autonomy: "read" },
-      { key: "logic", icon: "🧩", autonomy: "read", after: { key: "plan", on: "success" } },
-      { key: "data", icon: "🗃️", autonomy: "read", after: { key: "plan", on: "success" } },
-      { key: "tests", icon: "🧪", autonomy: "read", after: { key: "plan", on: "success" } },
+      { key: "plan", icon: "🗺️", autonomy: "read", seat: { weight: "deep", engine: 0 } },
+      { key: "logic", icon: "🧩", autonomy: "read", seat: { weight: "balanced", engine: 1 }, after: { key: "plan", on: "success" } },
+      { key: "data", icon: "🗃️", autonomy: "read", seat: { weight: "balanced", engine: 2 }, after: { key: "plan", on: "success" } },
+      { key: "tests", icon: "🧪", autonomy: "read", seat: { weight: "balanced", engine: 0 }, after: { key: "plan", on: "success" } },
     ],
   },
   {
@@ -79,9 +82,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🏛️",
     entry: "moderator",
     members: [
-      { key: "moderator", icon: "🧭", autonomy: "read", contacts: ["architect", "critic"] },
-      { key: "architect", icon: "📐", autonomy: "read" },
-      { key: "critic", icon: "🔎", autonomy: "read" },
+      { key: "moderator", icon: "🧭", autonomy: "read", seat: { weight: "deep", engine: 0 }, contacts: ["architect", "critic"] },
+      { key: "architect", icon: "📐", autonomy: "read", seat: { weight: "deep", engine: 1 } },
+      { key: "critic", icon: "🔎", autonomy: "read", seat: { weight: "deep", engine: 2 } },
     ],
   },
   {
@@ -89,9 +92,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🔀",
     entry: "reviewer",
     members: [
-      { key: "reviewer", icon: "🔍", autonomy: "read" },
-      { key: "tester", icon: "🧪", autonomy: "run", after: { key: "reviewer", on: "success" } },
-      { key: "documenter", icon: "📝", autonomy: "edit", after: { key: "tester", on: "success" } },
+      { key: "reviewer", icon: "🔍", autonomy: "read", seat: { weight: "deep", engine: 0 } },
+      { key: "tester", icon: "🧪", autonomy: "run", seat: { weight: "balanced", engine: 1 }, after: { key: "reviewer", on: "success" } },
+      { key: "documenter", icon: "📝", autonomy: "edit", seat: { weight: "fast", engine: 0 }, after: { key: "tester", on: "success" } },
     ],
   },
   {
@@ -99,9 +102,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     icon: "🔎",
     entry: "researcher",
     members: [
-      { key: "researcher", icon: "📚", autonomy: "read", web: true },
-      { key: "writer", icon: "✍️", autonomy: "edit", after: { key: "researcher", on: "success" } },
-      { key: "checker", icon: "✅", autonomy: "read", web: true, after: { key: "writer", on: "success" } },
+      { key: "researcher", icon: "📚", autonomy: "read", seat: { weight: "balanced", engine: 0 }, web: true },
+      { key: "writer", icon: "✍️", autonomy: "edit", seat: { weight: "balanced", engine: 0 }, after: { key: "researcher", on: "success" } },
+      { key: "checker", icon: "✅", autonomy: "read", seat: { weight: "deep", engine: 1 }, web: true, after: { key: "writer", on: "success" } },
     ],
   },
   {
@@ -113,12 +116,13 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
         key: "dependencies",
         icon: "📦",
         autonomy: "read",
+        seat: { weight: "fast", engine: 0 },
         web: true,
         board: true,
         schedule: { kind: "daily", at: "09:00", weekdays: [1, 2, 3, 4, 5] },
       },
-      { key: "tests", icon: "🧪", autonomy: "run", after: { key: "dependencies", on: "any" } },
-      { key: "changelog", icon: "📝", autonomy: "edit", board: true, after: { key: "tests", on: "success" } },
+      { key: "tests", icon: "🧪", autonomy: "run", seat: { weight: "balanced", engine: 0 }, after: { key: "dependencies", on: "any" } },
+      { key: "changelog", icon: "📝", autonomy: "edit", seat: { weight: "fast", engine: 0 }, board: true, after: { key: "tests", on: "success" } },
     ],
   },
   {
@@ -130,11 +134,12 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
         key: "collector",
         icon: "📊",
         autonomy: "read",
+        seat: { weight: "fast", engine: 0 },
         board: true,
         schedule: { kind: "daily", at: "09:00", weekdays: [1] },
         contacts: ["writer"],
       },
-      { key: "writer", icon: "✍️", autonomy: "edit", board: true, after: { key: "collector", on: "success" } },
+      { key: "writer", icon: "✍️", autonomy: "edit", seat: { weight: "balanced", engine: 0 }, board: true, after: { key: "collector", on: "success" } },
     ],
   },
 ];
@@ -153,7 +158,7 @@ export function buildFromTemplate(
   translate: (key: MessageKey) => string,
   workDir: string,
   newId: () => string,
-): { project: Project; agents: AgentSpec[] } {
+): { project: Project; agents: AgentSpec[]; seats: Map<string, Seat> } {
   const project: Project = {
     ...newProject(newId()),
     name: translate(templateName(template)),
@@ -162,7 +167,7 @@ export function buildFromTemplate(
     workDir,
     isolated: true,
     swarm: template.id === "swarm",
-    limits: { maxRunsPerDay: 30 },
+    limits: { maxRunsPerDay: DEFAULT_DAILY_RUNS },
     orchestrationId: "",
   };
   const ids = new Map(template.members.map((member) => [member.key, newId()]));
@@ -185,5 +190,5 @@ export function buildFromTemplate(
     return spec;
   });
   project.entryAgentId = ids.get(template.entry)!;
-  return { project, agents };
+  return { project, agents, seats: new Map(template.members.map((member) => [ids.get(member.key)!, member.seat])) };
 }

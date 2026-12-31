@@ -31,6 +31,8 @@ pub const HOOK_FLAG: &str = "--agent-hook";
 /// pointing at it count as Termo's, so they get migrated or removed.
 const LEGACY_SCRIPT_NAME: &str = "termini-agent-hook";
 
+use super::antigravity;
+
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentTool {
@@ -41,6 +43,7 @@ pub enum AgentTool {
     Grok,
     #[serde(rename = "opencode")]
     OpenCode,
+    Antigravity,
 }
 
 /// OpenCode has no command hooks: its plugins are JavaScript modules. This
@@ -51,13 +54,14 @@ const OPENCODE_PLUGIN: &str = include_str!("opencode_plugin.js");
 const OPENCODE_PLUGIN_MARK: &str = "// termo-agent-hook";
 
 impl AgentTool {
-    const ALL: [AgentTool; 6] = [
+    const ALL: [AgentTool; 7] = [
         AgentTool::Claude,
         AgentTool::Codex,
         AgentTool::Gemini,
         AgentTool::Copilot,
         AgentTool::Grok,
         AgentTool::OpenCode,
+        AgentTool::Antigravity,
     ];
 
     fn name(self) -> &'static str {
@@ -68,6 +72,7 @@ impl AgentTool {
             AgentTool::Copilot => "copilot",
             AgentTool::Grok => "grok",
             AgentTool::OpenCode => "opencode",
+            AgentTool::Antigravity => antigravity::TOOL,
         }
     }
 
@@ -148,6 +153,8 @@ impl AgentTool {
                 "Interrupt",
                 "SessionEnd",
             ],
+            // In a shape of their own: antigravity.rs writes them.
+            AgentTool::Antigravity => &[],
         }
     }
 
@@ -170,6 +177,7 @@ impl AgentTool {
             AgentTool::OpenCode => {
                 crate::marketplace::installed::opencode_config_dir(&home).join("plugins").join("termo.js")
             }
+            AgentTool::Antigravity => antigravity::hooks_file()?,
         })
     }
 
@@ -236,7 +244,7 @@ fn is_shell_neutral(path: &str) -> bool {
 /// goes by its 8.3 short name. `None` when there's no such word; the quoted
 /// path, for the shell each tool usually runs, is left.
 #[cfg(windows)]
-fn bare_executable(exe: &Path) -> Option<String> {
+pub(super) fn bare_executable(exe: &Path) -> Option<String> {
     let path = exe.to_string_lossy().replace('\\', "/");
     if is_shell_neutral(&path) {
         return Some(path);
@@ -246,7 +254,7 @@ fn bare_executable(exe: &Path) -> Option<String> {
 }
 
 #[cfg(not(windows))]
-fn bare_executable(exe: &Path) -> Option<String> {
+pub(super) fn bare_executable(exe: &Path) -> Option<String> {
     let path = exe.to_string_lossy();
     is_shell_neutral(&path).then(|| path.into_owned())
 }
@@ -288,7 +296,8 @@ fn call_prefix(tool: AgentTool) -> &'static str {
         // ~/.claude), fail there with that very error.
         AgentTool::Codex | AgentTool::Gemini | AgentTool::Copilot | AgentTool::Grok => "& ",
         // Its plugin starts Termo directly, through no shell.
-        AgentTool::Claude | AgentTool::OpenCode => "",
+        // Antigravity's go through cmd.exe, and antigravity.rs writes them.
+        AgentTool::Claude | AgentTool::OpenCode | AgentTool::Antigravity => "",
     }
 }
 
@@ -499,6 +508,9 @@ fn write_script(file: &Path) -> anyhow::Result<()> {
 }
 
 pub fn install(tool: AgentTool) -> anyhow::Result<()> {
+    if tool == AgentTool::Antigravity {
+        return antigravity::install_hooks();
+    }
     let file = tool.hooks_file()?;
     if tool.is_script() {
         // A file of the user's by that name: theirs, not replaced.
@@ -522,6 +534,9 @@ pub fn install(tool: AgentTool) -> anyhow::Result<()> {
 }
 
 pub fn uninstall(tool: AgentTool) -> anyhow::Result<()> {
+    if tool == AgentTool::Antigravity {
+        return antigravity::uninstall_hooks();
+    }
     let file = tool.hooks_file()?;
     if !file.exists() {
         return Ok(());
@@ -545,6 +560,9 @@ pub fn uninstall(tool: AgentTool) -> anyhow::Result<()> {
 }
 
 pub fn is_installed(tool: AgentTool) -> bool {
+    if tool == AgentTool::Antigravity {
+        return antigravity::hooks_installed();
+    }
     if tool.is_script() {
         return tool.hooks_file().is_ok_and(|file| is_our_script(&file));
     }
@@ -571,6 +589,10 @@ pub fn refresh_installed(app: &tauri::AppHandle) {
         return;
     };
     for tool in AgentTool::ALL {
+        // Refreshed along with its status line (antigravity.rs).
+        if tool == AgentTool::Antigravity {
+            continue;
+        }
         let Ok(file) = tool.hooks_file() else {
             continue;
         };
@@ -608,6 +630,10 @@ pub fn refresh_installed(app: &tauri::AppHandle) {
 pub fn run_hook_cli(tool: &str, event: &str) {
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
+    // Antigravity reads an answer from every hook, outside Termo too.
+    if tool == antigravity::TOOL {
+        println!("{}", antigravity::reply(event));
+    }
     let (Some(dir), Ok(session)) = (std::env::var_os("TERMO_EVENTS_DIR"), std::env::var("TERMO_SESSION_ID"))
     else {
         return;
@@ -618,6 +644,9 @@ pub fn run_hook_cli(tool: &str, event: &str) {
         return;
     };
     let dir = Path::new(&dir);
+    if tool == antigravity::TOOL {
+        return antigravity::record_hook(dir, &session, event, &input);
+    }
     // Codex has no status line to chain onto, so its plan usage is read from
     // the rollout each event points at (see codex_usage).
     if tool == AgentTool::Codex.name() {
@@ -647,11 +676,17 @@ fn reporting_tool<'a>(tool: &'a str, under_grok: bool, grok_hooks_installed: imp
     (!grok_hooks_installed()).then_some(AgentTool::Grok.name())
 }
 
+/// One event of an agent's, as its line in the console's file has it.
+pub(super) struct Event {
+    pub event: String,
+    /// A notification's type, or the subagent the event is from.
+    pub detail: String,
+    pub agent_session_id: String,
+    pub cwd: String,
+    pub note: Option<String>,
+}
+
 fn append_event(dir: &Path, session: &str, tool: &str, event: &str, input: &str) -> std::io::Result<()> {
-    // Session ids are UUIDs; anything else must not name a path outside `dir`.
-    if session.is_empty() || !session.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Ok(());
-    }
     let payload = serde_json::from_str::<Value>(input).ok();
     let string_at = |key: &str| {
         payload
@@ -684,21 +719,30 @@ fn append_event(dir: &Path, session: &str, tool: &str, event: &str, input: &str)
         id => id,
     };
     let cwd = string_at("cwd");
+    let note = payload.as_ref().and_then(|payload| note_for(event, payload));
+    write_event(dir, session, tool, &Event { event: event.to_owned(), detail, agent_session_id, cwd, note })
+}
 
+/// Adds an event to the console's file, for the watcher to read.
+pub(super) fn write_event(dir: &Path, session: &str, tool: &str, event: &Event) -> std::io::Result<()> {
+    // Session ids are UUIDs; anything else must not name a path outside `dir`.
+    if session.is_empty() || !session.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Ok(());
+    }
     let field = |value: &str| value.replace(['\t', '\r', '\n'], " ");
     let mut lines = String::new();
     // What the notification says, on a line of its own before the event's
     // (see agent_events.rs). Both in one write: the watcher reads them together.
-    if let Some(note) = payload.as_ref().and_then(|payload| note_for(event, payload)) {
+    if let Some(note) = event.note.as_deref().and_then(one_line) {
         lines.push_str(&format!("{}\t{}\t{}\n", field(tool), NOTE, note));
     }
     lines.push_str(&format!(
         "{}\t{}\t{}\t{}\t{}\n",
         field(tool),
-        field(event),
-        field(&detail),
-        field(&agent_session_id),
-        field(&cwd)
+        field(&event.event),
+        field(&event.detail),
+        field(&event.agent_session_id),
+        field(&event.cwd)
     ));
     OpenOptions::new()
         .create(true)
@@ -735,7 +779,11 @@ fn note_for(event: &str, payload: &Value) -> Option<String> {
             .or_else(|| payload.get("error")?.get("message")?.as_str().map(str::to_owned))?,
         _ => return None,
     };
-    // One line of plain text: the agents answer in Markdown.
+    one_line(&note)
+}
+
+/// One line of plain text: the agents answer in Markdown.
+fn one_line(note: &str) -> Option<String> {
     let plain = note.replace("**", "").replace('`', "");
     let line = plain.split_whitespace().collect::<Vec<_>>().join(" ");
     let cut: String = line.chars().take(MAX_NOTE).collect();
@@ -801,8 +849,11 @@ pub fn start_watcher(app: tauri::AppHandle, kept: std::collections::HashSet<Stri
     let _ = fs::create_dir_all(&dir);
 
     std::thread::spawn(move || {
-        loop {
+        for tick in 0u64.. {
             std::thread::sleep(Duration::from_millis(250));
+            if tick % 8 == 0 {
+                antigravity::end_closed_sessions(&dir);
+            }
             let Ok(entries) = fs::read_dir(&dir) else {
                 continue;
             };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ago, formatDuration } from "$lib/agents/agent-spec";
   import { renderMarkdownLite } from "$lib/agents/markdown-lite";
+  import SettingDropdown from "$lib/preferences/SettingDropdown.svelte";
   import { ENGINE_NAMES } from "$lib/agents/orchestration-spec";
   import { latestThought, stepLine, toolSteps } from "$lib/agents/planning-progress";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
@@ -203,10 +204,16 @@
       </div>
     {:else}
       <div class="row">
-        <select bind:value={scope} aria-label={t("git.review.scopeLabel")}>
-          <option value="changes">{t("git.review.scope.changes")}</option>
-          <option value="branch">{t("git.review.scope.branch")}</option>
-        </select>
+        <SettingDropdown
+          width="auto"
+          label={t("git.review.scopeLabel")}
+          value={scope}
+          options={[
+            { value: "changes", label: t("git.review.scope.changes") },
+            { value: "branch", label: t("git.review.scope.branch") },
+          ]}
+          onpick={(next) => (scope = next)}
+        />
         <button
           class="small primary"
           disabled={!!nothing || !snap || gitReviewStore.running !== null}
@@ -336,12 +343,14 @@
                   {#if gitReviewStore.fixers.length === 0}
                     <p class="note">{t("git.review.noFixers")}</p>
                   {:else}
-                    <select aria-label={t("git.review.pickFixer")} onchange={(event) => fixWith(review, finding, event.currentTarget.value)}>
-                      <option value="">{t("git.review.pickFixer")}</option>
-                      {#each gitReviewStore.fixers as agent (agent.id)}
-                        <option value={agent.id}>{agent.icon} {agent.name}</option>
-                      {/each}
-                    </select>
+                    <SettingDropdown
+                      width="100%"
+                      label={t("git.review.pickFixer")}
+                      placeholder={t("git.review.pickFixer")}
+                      value=""
+                      options={gitReviewStore.fixers.map((agent) => ({ value: agent.id, label: `${agent.icon} ${agent.name}` }))}
+                      onpick={(id) => fixWith(review, finding, id)}
+                    />
                   {/if}
                 {/if}
               {/if}
@@ -701,7 +710,6 @@
   .body,
   .fix-hint,
   .actions,
-  .finding select,
   .finding .note {
     flex-basis: 100%;
   }
@@ -757,7 +765,6 @@
     cursor: pointer;
   }
 
-  select,
   textarea {
     box-sizing: border-box;
     padding: 3px 6px;
@@ -775,7 +782,6 @@
     resize: vertical;
   }
 
-  select:focus,
   textarea:focus {
     outline: none;
     border-color: var(--pane-active-border, #3a6df0);

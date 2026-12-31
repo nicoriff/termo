@@ -25,9 +25,50 @@ use super::model::AgentTarget;
 /// The event each step and each line of npm's output goes out on.
 const EVENT: &str = "agent-cli-install";
 
+/// Antigravity CLI isn't on npm: Google's own script downloads the binary,
+/// checks it against the published hash and puts it in the user's folder.
+/// The command as its install guide gives it, for each platform's shell.
+pub const ANTIGRAVITY_COMMAND: &str = if cfg!(windows) {
+    "irm https://antigravity.google/cli/install.ps1 | iex"
+} else {
+    "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+};
+
+/// The command line that installs an agent from its vendor's script; None
+/// for the ones that come from npm.
+fn script(target: AgentTarget) -> Option<&'static str> {
+    (target == AgentTarget::Antigravity).then_some(ANTIGRAVITY_COMMAND)
+}
+
+/// `script`, ready to run. A download that fails has to fail the install,
+/// not hand an empty script to the shell.
+fn script_command(script: &str) -> Command {
+    if cfg!(windows) {
+        let mut cmd = Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]);
+        cmd.arg(format!("$ErrorActionPreference = 'Stop'; {script}"));
+        cmd
+    } else {
+        let mut cmd = Command::new("bash");
+        cmd.arg("-c").arg(format!("set -o pipefail; {script}"));
+        cmd
+    }
+}
+
+/// Where that script leaves the binary.
+fn script_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("agy").join("bin"))
+    } else {
+        dirs::home_dir().map(|home| home.join(".local").join("bin"))
+    }
+}
+
 /// Each agent's package on npm, as its own install guide names it.
 pub fn package(target: AgentTarget) -> &'static str {
     match target {
+        // See `script`.
+        AgentTarget::Antigravity => "",
         AgentTarget::Claude => "@anthropic-ai/claude-code",
         AgentTarget::Codex => "@openai/codex",
         AgentTarget::Gemini => "@google/gemini-cli",
@@ -50,6 +91,9 @@ pub struct InstallInfo {
     /// rights to write to (see `user_dir`).
     pub user_dir: Option<String>,
     pub package: String,
+    /// The vendor's own install command, for an agent that isn't on npm:
+    /// neither npm nor a folder to choose matters then.
+    pub script: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -86,6 +130,15 @@ pub fn node_version() -> Option<String> {
 }
 
 pub fn info(target: AgentTarget) -> InstallInfo {
+    if let Some(script) = script(target) {
+        return InstallInfo {
+            npm: None,
+            default_dir: script_dir().map(|dir| dir.display().to_string()),
+            user_dir: None,
+            package: String::new(),
+            script: Some(script.into()),
+        };
+    }
     let npm = npm();
     let default_dir = npm.as_deref().and_then(global_dir);
     let user_dir = default_dir.as_deref().and_then(|dir| user_dir(Path::new(dir))).map(|dir| dir.display().to_string());
@@ -94,6 +147,7 @@ pub fn info(target: AgentTarget) -> InstallInfo {
         default_dir,
         user_dir,
         package: package(target).into(),
+        script: None,
     }
 }
 
@@ -183,14 +237,9 @@ fn checked_dir(dir: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Installs `target`'s CLI, into `dir` when one is given, reporting each step
-/// and each line npm prints. Blocking: run it off the main thread.
-pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -> Result<Installed, String> {
-    let tool = target.binary_stem();
-    let report = |stage: &str, line: Option<&str>| {
-        let _ = app.emit(EVENT, Progress { tool, stage, line });
-    };
-    report("checking", None);
+/// `npm install -g` for `target`, and the folder it goes to when that isn't
+/// npm's own.
+fn npm_command(target: AgentTarget, dir: Option<&str>) -> Result<(Command, Option<PathBuf>), String> {
     let npm = npm().ok_or_else(|| tr(Msg::NpmNotFound))?;
     // npm's own folder, unless it takes administrator rights: then the
     // user's (see `user_dir`), which is also what the dialog offered.
@@ -199,18 +248,34 @@ pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -
         None => global_dir(&npm).and_then(|global| user_dir(Path::new(&global))).map(|dir| dir.display().to_string()),
     };
     let dir = dir.as_deref().map(checked_dir).transpose()?;
+    let mut cmd = Command::new(&npm);
+    cmd.args(["install", "-g", "--no-fund", "--no-audit", "--loglevel", "http"]);
+    if let Some(dir) = &dir {
+        cmd.arg("--prefix").arg(dir);
+    }
+    cmd.arg(package(target));
+    Ok((cmd, dir))
+}
+
+/// Installs `target`'s CLI, into `dir` when one is given, reporting each step
+/// and each line npm prints. Blocking: run it off the main thread.
+pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -> Result<Installed, String> {
+    let tool = target.id();
+    let report = |stage: &str, line: Option<&str>| {
+        let _ = app.emit(EVENT, Progress { tool, stage, line });
+    };
+    report("checking", None);
+    let (mut cmd, dir) = match script(target) {
+        Some(script) => (script_command(script), script_dir()),
+        None => npm_command(target, dir)?,
+    };
 
     let mut slot = running().lock().unwrap();
     if slot.is_some() {
         return Err(tr(Msg::AgentInstallBusy));
     }
     CANCELLED.store(false, std::sync::atomic::Ordering::Relaxed);
-    let mut cmd = Command::new(&npm);
-    cmd.args(["install", "-g", "--no-fund", "--no-audit", "--loglevel", "http"]);
-    if let Some(dir) = &dir {
-        cmd.arg("--prefix").arg(dir);
-    }
-    cmd.arg(package(target))
+    cmd
         // Nothing to answer: a question gets EOF instead of hanging.
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -272,7 +337,7 @@ pub fn install(app: &tauri::AppHandle, target: AgentTarget, dir: Option<&str>) -
         // What npm said last, without the request log around it.
         let said: Vec<String> =
             tail.lock().unwrap().iter().filter(|line| !line.starts_with("npm http")).cloned().collect();
-        let detail = if said.is_empty() { "npm".to_string() } else { said.join("\n") };
+        let detail = if said.is_empty() { tool.to_string() } else { said.join("\n") };
         // A folder the user can't write to: say what to do about it.
         if said.iter().any(|line| line.contains("EACCES") || line.contains("EPERM")) {
             return Err(tr(Msg::AgentInstallNoPermission(&detail)));

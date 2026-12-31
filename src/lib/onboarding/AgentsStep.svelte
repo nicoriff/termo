@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import ConsoleIcon from "$lib/agent-launch/ConsoleIcon.svelte";
   import type { AgentHooksStatus } from "$lib/core/agent-hooks-client";
-  import { TOOL_IDS, type ToolId } from "$lib/ai-mode/pattern-table";
+  import { listedTools, type ToolId } from "$lib/ai-mode/pattern-table";
   import { TOOL_DISPLAY_NAMES } from "$lib/ai-mode/tool-names";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
@@ -29,6 +29,10 @@
   } = $props();
 
   const SIGNAL_MS = 1800;
+  /** The diagram's width over its height, and the circle's radius in percent
+   * of the height. */
+  const ASPECT = 5 / 4;
+  const RADIUS = 39;
   /** Each one's own color, as in ConsoleIcon. */
   const COLORS: Record<ToolId, string> = {
     claude: "#d97757",
@@ -38,21 +42,22 @@
     // Black and white, like its mark: whatever the text is.
     grok: "currentColor",
     opencode: "#f4a261",
-  };
-  /** Where each agent sits around Termo, in percent of the diagram: the six
-   * points of a hexagon, flat side up. */
-  const SPOTS: Record<ToolId, { x: number; y: number }> = {
-    grok: { x: 30, y: 12 },
-    opencode: { x: 70, y: 12 },
-    claude: { x: 10, y: 50 },
-    codex: { x: 90, y: 50 },
-    gemini: { x: 30, y: 88 },
-    copilot: { x: 70, y: 88 },
+    antigravity: "#5bb8ff",
   };
   /** What a hook reports, in the order a turn goes through them. */
   const REPORTS = ["running", "awaiting", "finished"] as const;
 
-  const connected = $derived(TOOL_IDS.filter((tool) => choice[tool]));
+  const tools = $derived(listedTools(newTabOptions.agentClis));
+  /** Where each agent sits, in percent of the diagram: evenly around Termo,
+   * however many there are. Two at the bottom, leaving room between them for
+   * what Termo shows under its icon. */
+  const spots = $derived(
+    tools.map((_, i) => {
+      const angle = Math.PI / 2 + ((2 * i + 1) * Math.PI) / tools.length;
+      return { x: 50 + (RADIUS / ASPECT) * Math.cos(angle), y: 50 + RADIUS * Math.sin(angle) };
+    }),
+  );
+  const connected = $derived(tools.filter((tool) => choice[tool]));
 
   // One connected agent at a time sends a signal down its line, and Termo
   // shows what it said.
@@ -83,14 +88,14 @@
 </script>
 
 <div class="onb-stage">
-  <div class="diagram" role="group" aria-label={t("onboarding.agents.diagramLabel")}>
+  <div class="diagram" style="aspect-ratio:{ASPECT}" role="group" aria-label={t("onboarding.agents.diagramLabel")}>
     <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {#each TOOL_IDS as tool (tool)}
+      {#each tools as tool, i (tool)}
         <line
           class="wire"
           class:on={choice[tool]}
-          x1={SPOTS[tool].x}
-          y1={SPOTS[tool].y}
+          x1={spots[i].x}
+          y1={spots[i].y}
           x2="50"
           y2="50"
           stroke={choice[tool] ? COLORS[tool] : "currentColor"}
@@ -100,8 +105,8 @@
             <line
               class="signal"
               pathLength="100"
-              x1={SPOTS[tool].x}
-              y1={SPOTS[tool].y}
+              x1={spots[i].x}
+              y1={spots[i].y}
               x2="50"
               y2="50"
               stroke={COLORS[tool]}
@@ -123,11 +128,12 @@
       {/if}
     </div>
 
-    {#each TOOL_IDS as tool (tool)}
+    {#each tools as tool, i (tool)}
       <button
         class="node"
         class:on={choice[tool]}
-        style="left:{SPOTS[tool].x}%; top:{SPOTS[tool].y}%; --agent:{COLORS[tool]}"
+        class:above={spots[i].y < 45}
+        style="left:{spots[i].x}%; top:{spots[i].y}%; --agent:{COLORS[tool]}"
         aria-pressed={choice[tool]}
         disabled={busy || status === null || missing(tool)}
         onclick={() => ontoggle(tool)}
@@ -144,7 +150,7 @@
   <p class="onb-intro">{t("onboarding.agents.intro")}</p>
 
   <ul class="agents">
-    {#each TOOL_IDS as tool (tool)}
+    {#each tools as tool (tool)}
       <li>
         <label class="agent-row">
           <ConsoleIcon kind={tool} size={18} />
@@ -193,7 +199,6 @@
   .diagram {
     position: relative;
     width: min(100%, 380px);
-    aspect-ratio: 5 / 4;
   }
 
   .wires {
@@ -280,10 +285,6 @@
   .node {
     position: absolute;
     transform: translate(-50%, -50%);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
     padding: 0;
     border: none;
     background: none;
@@ -333,9 +334,19 @@
     outline-offset: 2px;
   }
 
+  /* On the side away from Termo, where no line crosses it. */
   .node-name {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 50%;
+    transform: translateX(-50%);
     opacity: 0.8;
     white-space: nowrap;
+  }
+
+  .node.above .node-name {
+    top: auto;
+    bottom: calc(100% + 4px);
   }
 
   .agents {

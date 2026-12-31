@@ -366,6 +366,39 @@
         return;
       }
     }
+    if (
+      appConfigStore.aiModeEnabled &&
+      !workspaceStore.overviewOpen &&
+      eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("toggleTeams"))
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      agentsStore.toggleTeams();
+      if (!agentsStore.teamsOpen) uiState.refocusTerminals();
+      return;
+    }
+    // These three work whatever the tab in focus shows: a console, a file, a
+    // team, a board. The exclude guard keeps AltGr chords (reported as
+    // Ctrl+Alt on Spanish/Latin keyboard layouts) from also opening a tab, no
+    // matter what the user remaps "new tab" to.
+    if (
+      !workspaceStore.overviewOpen &&
+      eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("newTab"), { exclude: ["alt"] })
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      workspaceStore.newTabLikeFocused();
+      return;
+    }
+    if (
+      !workspaceStore.overviewOpen &&
+      eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("cycleTab"), { ignore: ["shift"] })
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      workspaceStore.cycleTab(event.shiftKey ? -1 : 1);
+      return;
+    }
     // The focused tab's conversation, as a favorite to add or edit (Modo IA).
     if (
       !workspaceStore.overviewOpen &&
@@ -386,6 +419,7 @@
         ["newCopilot", "copilot"],
         ["newGrok", "grok"],
         ["newOpencode", "opencode"],
+        ["newAntigravity", "antigravity"],
       ] as const) {
         if (!eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut(action))) continue;
         event.preventDefault();
@@ -397,14 +431,12 @@
     }
 
     if (!workspaceStore.overviewOpen) {
-      const opensOverview =
-        event.key === "ArrowDown" &&
-        workspaceStore.zoomedTileId === null &&
-        eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("zoomTile"));
-      if (!opensOverview) return;
+      if (!eventMatchesKeybinding(event, appConfigStore.getEffectiveShortcut("zoomTile"))) return;
       event.preventDefault();
       event.stopPropagation();
-      workspaceStore.openOverview();
+      if (event.key === "ArrowUp") workspaceStore.zoomFocused();
+      else if (workspaceStore.zoomedTileId !== null) workspaceStore.unzoom();
+      else workspaceStore.openOverview();
       return;
     }
 

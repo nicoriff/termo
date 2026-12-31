@@ -456,6 +456,10 @@ fn run_reader(ask: &Ask, prompt: &str, schema: &serde_json::Value, on_step: &dyn
         args.extend(super::spec::gemini_policy_args(&file, ask.dir, super::console_bridge::home().as_deref()));
         files.push(file);
     }
+    let agy_home = (ask.engine == Engine::Antigravity).then(|| super::antigravity::home_for(&scratch, &format!("termo-{id}")));
+    if let Some(home) = &agy_home {
+        args.extend(super::antigravity::create_home(home, &invocation, ask.dir).map_err(|err| err.to_string())?);
+    }
     cmd.args(&args)
         .current_dir(ask.dir)
         .stdin(Stdio::piped())
@@ -485,7 +489,12 @@ fn run_reader(ask: &Ask, prompt: &str, schema: &serde_json::Value, on_step: &dyn
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
-    let cleanup = |files: &[std::path::PathBuf]| files.iter().for_each(|file| drop(std::fs::remove_file(file)));
+    let cleanup = |files: &[std::path::PathBuf]| {
+        files.iter().for_each(|file| drop(std::fs::remove_file(file)));
+        if let Some(home) = &agy_home {
+            super::antigravity::remove_home(home);
+        }
+    };
     let mut child = match cmd.spawn() {
         Ok(child) => child,
         Err(err) => {
@@ -524,6 +533,7 @@ fn run_reader(ask: &Ask, prompt: &str, schema: &serde_json::Value, on_step: &dyn
     });
 
     let mut parser = Parser::new(ask.engine);
+    parser.asked_model = ask.model.trim().to_string();
     let mut said = Said { text: String::new(), cost_usd: None };
     let mut failed = false;
     let mut errors: Vec<String> = Vec::new();
@@ -791,7 +801,7 @@ mod tests {
             "required": ["capital", "facts"]
         });
         let dir = std::env::temp_dir().join(format!("termo-ask-live-{}", uuid::Uuid::new_v4()));
-        for engine in [Engine::Codex, Engine::Gemini, Engine::Copilot, Engine::Grok, Engine::OpenCode] {
+        for engine in [Engine::Codex, Engine::Gemini, Engine::Copilot, Engine::Grok, Engine::OpenCode, Engine::Antigravity] {
             if agent_cli::locate(crate::agents::runner::target(engine), None).is_none() {
                 println!("{engine:?}: not installed, skipped");
                 continue;

@@ -3,6 +3,7 @@
 //! promised to keep: a line that doesn't read is skipped and a session that
 //! doesn't read at all is simply not there, never an error in the panel.
 
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod copilot;
@@ -44,6 +45,7 @@ pub fn list(since: i64) -> Vec<SessionFile> {
     found.extend(gemini::list(since));
     found.extend(copilot::list(since));
     found.extend(grok::list(since));
+    found.extend(antigravity::list(since));
     found.sort_by_key(|file| std::cmp::Reverse(file.modified_at));
     found
 }
@@ -56,6 +58,7 @@ pub fn read(tool: &str, session_id: &str) -> Option<SessionUsage> {
         "gemini" => gemini::read(&gemini::find(session_id)?),
         "copilot" => copilot::read(&copilot::find(session_id)?),
         "grok" => grok::read(&grok::find(session_id)?),
+        "antigravity" => antigravity::read(&antigravity::find(session_id)?),
         _ => None,
     }
 }
@@ -166,7 +169,7 @@ mod tests {
     fn companion_live_reads_this_computers_sessions() {
         let mut files = list(0);
         files.sort_by_key(|file| std::cmp::Reverse(file.bytes));
-        for tool in ["claude", "codex", "gemini", "copilot", "grok"] {
+        for tool in ["claude", "codex", "gemini", "copilot", "grok", "antigravity"] {
             let of_tool: Vec<&SessionFile> = files.iter().filter(|file| file.tool == tool).collect();
             println!("\n== {tool}: {} sessions", of_tool.len());
             for file in of_tool.iter().take(3) {

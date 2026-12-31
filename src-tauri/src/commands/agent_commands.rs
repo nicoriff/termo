@@ -111,10 +111,11 @@ pub async fn agents_delete(app: tauri::AppHandle, id: String) -> Result<Vec<Agen
     dispatch(app, "agents_delete", json!({ "id": id })).await
 }
 
-/// The models the engine's CLI offers this account.
+/// The models the engine's CLI offers this account. Some are asked to the
+/// CLI itself, which takes seconds: never on the window's thread.
 #[tauri::command]
-pub fn agent_models(engine: Engine) -> Vec<models::ModelOption> {
-    models::available(engine)
+pub async fn agent_models(engine: Engine) -> Result<Vec<models::ModelOption>, String> {
+    off_main(move || models::available(engine)).await
 }
 
 /// Every run of a conversation between agents, oldest first.

@@ -33,6 +33,7 @@
     copilot: "marketplace.signIn.copilot",
     grok: "marketplace.signIn.grok",
     opencode: "marketplace.signIn.opencode",
+    antigravity: "marketplace.signIn.antigravity",
   };
   let showTools = $state(false);
 
@@ -72,6 +73,7 @@
       catalogStore.status?.copilotCli ? "copilot" : null,
       catalogStore.status?.grokCli ? "grok" : null,
       catalogStore.status?.opencodeCli ? "opencode" : null,
+      catalogStore.status?.antigravityCli ? "antigravity" : null,
     ].filter((value): value is AgentTarget => value !== null),
   );
   const commandPreview = $derived(
@@ -121,6 +123,7 @@
     copilot: "marketplace.targets.copilot",
     grok: "marketplace.targets.grok",
     opencode: "marketplace.targets.opencode",
+    antigravity: "marketplace.targets.antigravity",
   };
 
   /** Where the code actually comes from — the single most important thing to

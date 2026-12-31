@@ -1,6 +1,6 @@
 <script lang="ts">
   import { menuKeys } from "$lib/core/menu-keys";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { t } from "$lib/i18n/i18n.svelte";
   import {
     DURATIONS,
@@ -12,10 +12,11 @@
     remaining,
     savePrefs,
     setKeepAwake,
-    type KeepAwakeState,
   } from "./keep-awake";
+  import { keepAwakeSession } from "./keep-awake-session.svelte";
+  import { uiRequests } from "$lib/app/ui-requests.svelte";
 
-  let session = $state<KeepAwakeState>({ active: false, display: false, until: null });
+  const session = $derived(keepAwakeSession.state);
   let prefs = $state(loadPrefs());
   let error = $state("");
   let menuOpen = $state(false);
@@ -45,9 +46,13 @@
 
   onMount(() => {
     void keepAwakeState()
-      .then((value) => (session = value))
+      .then((value) => {
+        keepAwakeSession.state = value;
+      })
       .catch(() => {});
-    void onKeepAwake((value) => (session = value)).then((stop) => (unlisten = stop));
+    void onKeepAwake((value) => {
+      keepAwakeSession.state = value;
+    }).then((stop) => (unlisten = stop));
     // Enough for a countdown shown in minutes.
     ticker = setInterval(() => (now = Date.now()), 20_000);
   });
@@ -60,7 +65,7 @@
   async function apply(active: boolean, display: boolean, minutes: number | null) {
     error = "";
     try {
-      session = await setKeepAwake(active, display, minutes);
+      keepAwakeSession.state = await setKeepAwake(active, display, minutes);
       now = Date.now();
     } catch (reason) {
       error = String(reason);
@@ -72,6 +77,12 @@
   function toggle() {
     void apply(!session.active, prefs.display, prefs.minutes);
   }
+
+  $effect(() => {
+    if (!uiRequests.waiting("keepAwake")) return;
+    uiRequests.done();
+    untrack(toggle);
+  });
 
   function choose(minutes: number | null) {
     prefs = { ...prefs, minutes };

@@ -7,20 +7,24 @@
   import { isMac } from "$lib/core/platform";
   import { formatKeybindingLabel } from "$lib/core/shortcuts";
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
+  import TeamsDemo from "./TeamsDemo.svelte";
+  import { TEAM_KINDS, teamFrames, type TeamKind, type TeamMode } from "./team-scenes";
 
-  type Scene = "local" | "orchestration";
-  const SCENES: Scene[] = ["local", "orchestration"];
+  type Scene = "local" | "teams" | "orchestration";
+  const SCENES: Scene[] = ["local", "teams", "orchestration"];
   const BEAT_MS = 1100;
-  const SCENE_LENGTH: Record<Scene, number> = { local: 6, orchestration: 8 };
+  const SCENE_LENGTH: Record<Exclude<Scene, "teams">, number> = { local: 6, orchestration: 8 };
   /** The beat that stands for the whole scene when motion is reduced. */
-  const STILL_BEAT: Record<Scene, number> = { local: 3, orchestration: 5 };
+  const STILL_BEAT: Record<Scene, number> = { local: 3, teams: 3, orchestration: 5 };
 
   const TITLES: Record<Scene, MessageKey> = {
     local: "onboarding.team.local.title",
+    teams: "onboarding.team.teams.title",
     orchestration: "onboarding.team.orchestration.title",
   };
   const BODIES: Record<Scene, MessageKey> = {
     local: "onboarding.team.local.body",
+    teams: "onboarding.team.teams.body",
     orchestration: "onboarding.team.orchestration.body",
   };
 
@@ -33,7 +37,7 @@
   const TASKS: { engine: ToolId; label: MessageKey }[] = [
     { engine: "claude", label: "onboarding.team.tasks.design" },
     { engine: "codex", label: "onboarding.team.tasks.build" },
-    { engine: "gemini", label: "onboarding.team.tasks.test" },
+    { engine: "antigravity", label: "onboarding.team.tasks.test" },
   ];
   /** The beat the first task starts on; each next one starts as the one
    * before it finishes. */
@@ -42,6 +46,41 @@
   let scene = $state<Scene>("local");
   let beat = $state(0);
   let still = $state(false);
+
+  /** What the teams scene shows until the user picks: every kind of team,
+   * and the three ways of talking to them along the way. */
+  const TOUR: Record<TeamKind, TeamMode> = {
+    orchestrator: "coordinate",
+    pipeline: "coordinate",
+    swarm: "delegate",
+    debate: "coordinate",
+    competition: "question",
+    council: "coordinate",
+    peers: "delegate",
+  };
+  let kind = $state<TeamKind>("orchestrator");
+  let mode = $state<TeamMode>(TOUR.orchestrator);
+  let asked = $state(0);
+  // The user chose the team or the way: it stays on that.
+  let teamPinned = false;
+  const frames = $derived(teamFrames(kind, mode, asked));
+  const sceneLength = $derived(scene === "teams" ? frames.length + 1 : SCENE_LENGTH[scene]);
+
+  function nextTeam() {
+    kind = TEAM_KINDS[(TEAM_KINDS.indexOf(kind) + 1) % TEAM_KINDS.length];
+    mode = TOUR[kind];
+    asked = 1;
+  }
+
+  function pickTeam(change: { kind?: TeamKind; mode?: TeamMode; asked?: number }) {
+    pinned = true;
+    teamPinned = true;
+    kind = change.kind ?? kind;
+    mode = change.mode ?? mode;
+    // A member the last team had may not be in this one.
+    asked = change.asked ?? (change.kind ? 0 : asked);
+    beat = 0;
+  }
   // Once the user picks a scene it loops, instead of moving on to the other.
   let pinned = false;
 
@@ -49,10 +88,11 @@
     still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (still) return;
     const timer = setInterval(() => {
-      if (beat + 1 < SCENE_LENGTH[scene]) {
+      if (beat + 1 < sceneLength) {
         beat++;
         return;
       }
+      if (scene === "teams" && !teamPinned) nextTeam();
       if (!pinned) scene = SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length];
       beat = 0;
     }, BEAT_MS);
@@ -60,6 +100,7 @@
   });
 
   function pick(next: Scene) {
+    if (next === scene) return;
     pinned = true;
     scene = next;
     beat = 0;
@@ -88,50 +129,60 @@
 </script>
 
 <div class="onb-stage">
-  <div class="demo" role="img" aria-label={t("onboarding.team.demoLabel", { name: t(TITLES[scene]) })}>
-    {#if scene === "local"}
-      <div class="local">
-        <ul class="triggers">
-          {#each TRIGGERS as trigger, index}
-            <li class:firing={index === FIRING_TRIGGER && now >= 1 && now < 4}>{t(trigger)}</li>
-          {/each}
-        </ul>
-        <i class="link" class:live={localState === "running"}></i>
-        <div class="card agent" class:running={localState === "running"} class:done={localState === "done"}>
-          <span class="agent-head">
-            <ConsoleIcon kind="codex" size={20} />
-            <strong>{t("onboarding.team.sampleAgent")}</strong>
-          </span>
-          <span class="agent-state"><i class="dot {localState}"></i>{localStateLabel}</span>
-          <span class="bar"><i></i></span>
+  {#if scene === "teams"}
+    <TeamsDemo
+      {kind}
+      {mode}
+      frame={frames[Math.min(now, frames.length - 1)]}
+      onmode={(mode) => pickTeam({ mode })}
+      onask={(asked) => pickTeam({ mode: "question", asked })}
+    />
+  {:else}
+    <div class="demo" role="img" aria-label={t("onboarding.team.demoLabel", { name: t(TITLES[scene]) })}>
+      {#if scene === "local"}
+        <div class="local">
+          <ul class="triggers">
+            {#each TRIGGERS as trigger, index}
+              <li class:firing={index === FIRING_TRIGGER && now >= 1 && now < 4}>{t(trigger)}</li>
+            {/each}
+          </ul>
+          <i class="link" class:live={localState === "running"}></i>
+          <div class="card agent" class:running={localState === "running"} class:done={localState === "done"}>
+            <span class="agent-head">
+              <ConsoleIcon kind="codex" size={20} />
+              <strong>{t("onboarding.team.sampleAgent")}</strong>
+            </span>
+            <span class="agent-state"><i class="dot {localState}"></i>{localStateLabel}</span>
+            <span class="bar"><i></i></span>
+          </div>
         </div>
-      </div>
-    {:else}
-      <div class="orchestration">
-        <div class="card prompt">{t("onboarding.team.samplePrompt")}</div>
-        <div class="card orchestrator" class:shown={now >= 1}>
-          <ConsoleIcon kind="claude" size={20} />
-          <span>
-            <strong>{t("agents.orchestration.view.orchestrator")}</strong>
-            <small>{t("agents.orchestration.view.orchestratorRole")}</small>
-          </span>
+      {:else}
+        <div class="orchestration">
+          <div class="card prompt">{t("onboarding.team.samplePrompt")}</div>
+          <div class="card orchestrator" class:shown={now >= 1}>
+            <ConsoleIcon kind="claude" size={20} />
+            <span>
+              <strong>{t("agents.orchestration.view.orchestrator")}</strong>
+              <small>{t("agents.orchestration.view.orchestratorRole")}</small>
+            </span>
+          </div>
+          <ul class="tasks" class:shown={now >= 2}>
+            {#each TASKS as task, index}
+              {@const status = taskStatus(index)}
+              <li class="card task {status}">
+                <ConsoleIcon kind={task.engine} size={16} />
+                <span class="task-text">
+                  {t(task.label)}
+                  <small>{TOOL_DISPLAY_NAMES[task.engine]}</small>
+                </span>
+                <span class="task-status"><i class="dot {status}"></i>{t(`agents.orchestration.task.${status}`)}</span>
+              </li>
+            {/each}
+          </ul>
         </div>
-        <ul class="tasks" class:shown={now >= 2}>
-          {#each TASKS as task, index}
-            {@const status = taskStatus(index)}
-            <li class="card task {status}">
-              <ConsoleIcon kind={task.engine} size={16} />
-              <span class="task-text">
-                {t(task.label)}
-                <small>{TOOL_DISPLAY_NAMES[task.engine]}</small>
-              </span>
-              <span class="task-status"><i class="dot {status}"></i>{t(`agents.orchestration.task.${status}`)}</span>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    {/if}
-  </div>
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <div class="onb-panel">
@@ -146,10 +197,20 @@
             <span class="scene-body">{t(BODIES[id])}</span>
           {/if}
         </button>
+        {#if id === "teams" && scene === id}
+          <div class="kinds" role="group" aria-label={t("onboarding.team.teams.kindsLabel")}>
+            {#each TEAM_KINDS as option (option)}
+              <button aria-pressed={kind === option} onclick={() => pickTeam({ kind: option })}>
+                {t(`agents.teams.flow.${option}`)}
+              </button>
+            {/each}
+          </div>
+          <p class="kind-about">{t(`onboarding.team.teams.kinds.${kind}`)}</p>
+        {/if}
       </li>
     {/each}
   </ul>
-  <p class="onb-hint">{t("onboarding.team.hint", { keys: agentsKey })}</p>
+  <p class="onb-hint">{scene === "teams" ? t("onboarding.team.teams.hint") : t("onboarding.team.hint", { keys: agentsKey })}</p>
 </div>
 
 <style>
@@ -428,6 +489,47 @@
   .scene.active {
     border-color: var(--pane-active-border, #3a6df0);
     background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.08));
+  }
+
+  .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .kinds button {
+    padding: 3px 8px;
+    border: 1px solid var(--tabbar-border, #2a2a2a);
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .kinds button:hover,
+  .kinds button[aria-pressed="true"] {
+    background: var(--titlebar-hover-bg, rgba(255, 255, 255, 0.08));
+  }
+
+  .kinds button[aria-pressed="true"] {
+    border-color: var(--pane-active-border, #3a6df0);
+  }
+
+  .kinds button:focus-visible {
+    outline: 2px solid var(--pane-active-border, #3a6df0);
+    outline-offset: 1px;
+  }
+
+  /* Two lines whichever team it is, so the list below stays put. */
+  .kind-about {
+    min-height: 3em;
+    margin: 8px 2px 4px;
+    font-size: 11px;
+    line-height: 1.5;
+    opacity: 0.8;
   }
 
   .scene-title {

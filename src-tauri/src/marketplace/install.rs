@@ -460,7 +460,7 @@ pub fn install_mcp(request: &McpInstallRequest, owners: &std::path::Path) -> Res
     let mut owned = Owners::load(owners);
     let present = installed::names(request.target).contains(&name);
     if present && owned.get(request.target, &name) != Some(request.server_name.as_str()) {
-        return Err(tr(Msg::McpNameTaken(&name, request.target.binary_stem())));
+        return Err(tr(Msg::McpNameTaken(&name, request.target.id())));
     }
     let message = match request.target {
         AgentTarget::Claude => install_mcp_claude(request, &name, present),
@@ -469,6 +469,7 @@ pub fn install_mcp(request: &McpInstallRequest, owners: &std::path::Path) -> Res
         AgentTarget::Copilot => install_mcp_copilot(request, &name),
         AgentTarget::Grok => install_mcp_grok(request, &name),
         AgentTarget::OpenCode => install_mcp_opencode(request, &name),
+        AgentTarget::Antigravity => install_mcp_antigravity(request, &name),
     }?;
     owned.set(request.target, &name, &request.server_name);
     // The note is a convenience: the server is in either way.
@@ -531,6 +532,29 @@ fn install_mcp_gemini(request: &McpInstallRequest, name: &str) -> Result<String,
         servers.insert(name.to_string(), config);
     })?;
     Ok(String::new())
+}
+
+/// Into Antigravity CLI's `mcp_config.json` directly, for the same reason.
+fn install_mcp_antigravity(request: &McpInstallRequest, name: &str) -> Result<String, String> {
+    agent_cli::require(AgentTarget::Antigravity, None)?;
+    let config = antigravity_server(&server_config(request)?);
+    edit_mcp_servers(AgentTarget::Antigravity, |servers| {
+        servers.insert(name.to_string(), config);
+    })?;
+    Ok(String::new())
+}
+
+/// A server's `.mcp.json` config as Antigravity CLI takes it: a remote one
+/// by `serverUrl`, and no `type` in either kind.
+pub(crate) fn antigravity_server(config: &Value) -> Value {
+    let mut server = config.clone();
+    if let Some(fields) = server.as_object_mut() {
+        fields.remove("type");
+        if let Some(url) = fields.remove("url") {
+            fields.insert("serverUrl".into(), url);
+        }
+    }
+    server
 }
 
 /// Into Copilot CLI's `mcp-config.json` directly, for the same reason as
@@ -827,7 +851,7 @@ pub fn uninstall_mcp(request: &McpInstallRequest, owners: &std::path::Path) -> R
                 }
             }
         }
-        AgentTarget::Gemini | AgentTarget::Copilot => edit_mcp_servers(request.target, |servers| {
+        AgentTarget::Gemini | AgentTarget::Copilot | AgentTarget::Antigravity => edit_mcp_servers(request.target, |servers| {
             for name in &names {
                 servers.remove(*name);
             }

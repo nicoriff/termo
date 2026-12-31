@@ -21,10 +21,12 @@ pub enum Agent {
     Gemini,
     Copilot,
     Grok,
+    Antigravity,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 5] = [Agent::Claude, Agent::Codex, Agent::Gemini, Agent::Copilot, Agent::Grok];
+    pub const ALL: [Agent; 6] =
+        [Agent::Claude, Agent::Codex, Agent::Gemini, Agent::Copilot, Agent::Grok, Agent::Antigravity];
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
