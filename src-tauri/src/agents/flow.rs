@@ -63,6 +63,7 @@ struct Flow {
     ended: i64,
     paused: bool,
     cancelled: bool,
+    scheduled: bool,
     spent: f64,
     folder: String,
     memory: String,
@@ -547,6 +548,7 @@ fn advance(hub: &Hub, runner: &Arc<Runner>, id: &str) -> Result<(), String> {
         }
         save(root, id, &desk)?;
         desk.begin(root, id, plan)?;
+        desk.flows[0].scheduled = true;
         save(root, id, &desk)?;
     }
     let before = json!(desk.flows[0]);
@@ -561,6 +563,7 @@ fn advance(hub: &Hub, runner: &Arc<Runner>, id: &str) -> Result<(), String> {
             continue;
         }
         let from_console = !f.console_owner.is_empty();
+        let scheduled = f.scheduled;
         let spec = f.prepare(root, id, i);
         // A crash between dispatch and persistence must never replay a write automatically.
         let s = &mut desk.flows[0].plan.stages[i];
@@ -573,7 +576,7 @@ fn advance(hub: &Hub, runner: &Arc<Runner>, id: &str) -> Result<(), String> {
             if from_console {
                 super::console_bridge::admit()?;
             }
-            runner.start_stage(hub, &a, from_console).inspect_err(|_| {
+            runner.start_stage(hub, &a, from_console, scheduled).inspect_err(|_| {
                 if from_console {
                     super::console_bridge::refund();
                 }

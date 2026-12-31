@@ -2328,6 +2328,17 @@ export const es = {
       },
     },
     teams: {
+      folderAccess: {
+        title: "Solicitud de lectura",
+        path: "Carpeta solicitada",
+        reason: "Motivo del agente",
+        scope: "Este agente podrá listar la carpeta y leer archivos de texto en ella y sus subcarpetas hasta que termine esta ejecución. El contenido puede enviarse al proveedor del modelo.",
+        deny: "Denegar",
+        allow: "Permitir esta vez",
+        expires: "Sin respuesta se deniega en {time}.",
+        pending: "{n} solicitudes",
+        view: "Ver ejecución",
+      },
       dynamic: {
         adaptive: "Adaptativa · IA",
         planning: "Planificación",

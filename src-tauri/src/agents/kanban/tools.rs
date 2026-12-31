@@ -192,7 +192,7 @@ mod tests {
 
     fn session(agent: &str) -> Session {
         let caller = AgentSpec { id: agent.into(), project_id: "p".into(), ..AgentSpec::default() };
-        Session { console_team: None, caller, run_id: "run".into(), conversation_id: "run".into(), path: vec![], rehearsal: false }
+        Session { folders: None, console_team: None, caller, run_id: "run".into(), conversation_id: "run".into(), path: vec![], rehearsal: false }
     }
 
     fn setup(name: &str) -> (PathBuf, Hub) {

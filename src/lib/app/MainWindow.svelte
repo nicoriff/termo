@@ -22,6 +22,7 @@
   import { orchestrationStore } from "$lib/agents/orchestration-store.svelte";
   import { kanbanStore } from "$lib/kanban/kanban-store.svelte";
   import { sidePanelStore } from "./side-panel-store.svelte";
+  import FolderAccessPrompt from "$lib/agents/FolderAccessPrompt.svelte";
   import { agentsStore } from "$lib/agents/agents-store.svelte";
   import { startAgentRunAttention } from "$lib/agents/agent-attention";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
@@ -543,6 +544,9 @@
     {/if}
   </main>
   <StatusBar />
+  {#if appConfigStore.aiModeEnabled && agentsStore.questions.some(q => q.folder)}
+    <FolderAccessPrompt />
+  {/if}
 </div>
 
 <style>

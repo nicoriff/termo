@@ -234,8 +234,8 @@ impl Runner {
         }
     }
 
-    pub fn start_stage(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec, console: bool) -> Result<RunRecord, String> {
-        let trigger = if console { RunTrigger::Console } else { RunTrigger::Manual };
+    pub fn start_stage(self: &Arc<Self>, hub: &Hub, spec: &AgentSpec, console: bool, scheduled: bool) -> Result<RunRecord, String> {
+        let trigger = if scheduled { RunTrigger::Schedule } else if console { RunTrigger::Console } else { RunTrigger::Manual };
         self.start_run(hub, spec, trigger, None, None, false, None, None, true)
     }
 
@@ -311,16 +311,41 @@ impl Runner {
             written.map_err(|err| tr(Msg::AgentRunFailed(&err.to_string())))?;
         }
         let mut secret_values = secrets::load(&spec.id, &spec.secrets);
-        // Working with other agents: Termo's MCP server, reached with a token
-        // only this run holds. Without the port there's no server to reach,
-        // and the run simply goes without those tools.
+        // Only this run holds the token. If another instance owns the webhook
+        // port, serve these same tools on a private loopback endpoint.
         let console_team = mission.as_ref().filter(|m| m.from_console).map(|m| m.team_id.clone())
             .or_else(|| link.as_ref()?.console_team.clone());
-        let team_token = (spec.collaboration.is_on() && webhook::listening())
-            .then(|| team::open_session(spec, &run_id, link.as_ref(), rehearsal, console_team));
-        let team_spec = team_token.as_ref().map(|_| with_team_server(spec, &webhook::mcp_url()));
-        if let Some(token) = &team_token {
-            secret_values.insert(TEAM_TOKEN_VAR.to_string(), token.clone());
+        let interactive = !rehearsal && super::folder_access::interactive(&root, trigger, link.as_ref());
+        struct RunTools { token: String, url: String }
+        impl Drop for RunTools {
+            fn drop(&mut self) {
+                team::close_session(&self.token);
+            }
+        }
+        let tools = (interactive || spec.collaboration.is_on()).then(|| {
+            let token = team::open_with_access(spec, &run_id, link.as_ref(), rehearsal, console_team, interactive);
+            let url = if webhook::listening() {
+                Some(webhook::mcp_url())
+            } else {
+                super::mcp_server::private_url(hub.clone(), self.clone(), token.clone())
+            };
+            match url {
+                Some(url) => Some(RunTools { token, url }),
+                None => {
+                    team::close_session(&token);
+                    None
+                }
+            }
+        }).flatten();
+        let team_spec = tools.as_ref().map(|server| {
+            let mut run = with_team_server(spec, &server.url);
+            if interactive {
+                run.task.push_str(super::folder_access::INSTRUCTIONS);
+            }
+            run
+        });
+        if let Some(server) = &tools {
+            secret_values.insert(TEAM_TOKEN_VAR.to_string(), server.token.clone());
         }
         let invocation = build_invocation(
             team_spec.as_ref().unwrap_or(spec),
@@ -373,7 +398,7 @@ impl Runner {
             }
         }
         cmd.envs(GIT_SAFETY_ENV.iter().copied());
-        if team_token.is_some() && spec.engine == Engine::Claude {
+        if tools.is_some() && spec.engine == Engine::Claude {
             // Asking another agent takes as long as that agent's run; Claude
             // Code would give up on the call well before.
             let timeout_ms = u64::from(spec.limits.timeout_min.max(1)) * 60_000;
@@ -393,9 +418,6 @@ impl Runner {
         let mut child = cmd.spawn().map_err(|err| {
             for path in system_prompt.iter().chain(&run_settings) {
                 let _ = std::fs::remove_file(path);
-            }
-            if let Some(token) = &team_token {
-                team::close_session(token);
             }
             tr(Msg::AgentRunFailed(&err.to_string()))
         })?;
@@ -651,9 +673,7 @@ impl Runner {
             }
             // Its tools stop working with it: a call still waiting on another
             // agent gives up (and stops that agent's run).
-            if let Some(token) = &team_token {
-                team::close_session(token);
-            }
+            drop(tools);
             super::swarm::release(&log.root, &finished);
             let _ = store::save_run_in(&log.root, &finished);
             store::prune_runs_in(&log.root, &finished.agent_id);

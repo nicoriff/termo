@@ -196,6 +196,11 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
             reply(agents.runner.start(&agents.hub, &spec, trigger, context.as_deref())?)
         }
         "agent_questions" => reply(run_questions::pending()),
+        "agent_decide_folder" => {
+            let id = value["question_id"].as_str().ok_or("question_id")?;
+            let allow = value["allow"].as_bool().ok_or("allow")?;
+            reply(super::folder_access::decide(&agents.hub, id, allow))
+        }
         "agent_answer_question" => {
             let Answer { question_id, answer } = args(value)?;
             reply(run_questions::answer(&agents.hub, &question_id, &answer))

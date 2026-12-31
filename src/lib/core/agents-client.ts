@@ -589,6 +589,7 @@ export function onAgentRunEvent(
 /** Something a run asked the user and is waiting on (mirrors
  * src-tauri/src/agents/run_questions.rs). */
 export interface RunQuestion {
+  folder?: { path: string; reason: string; agentName: string; engine: AgentEngine; teamId: string };
   id: string;
   agentId: string;
   runId: string;
@@ -600,6 +601,11 @@ export interface RunQuestion {
   askedAt: number;
   /** When it stops waiting and the agent decides alone. */
   expiresAt: number;
+}
+
+/** Folder access requires a distinct desktop decision, never a free-form answer. */
+export function decideAgentFolder(questionId: string, allow: boolean): Promise<boolean> {
+  return invoke("agent_decide_folder", { questionId, allow });
 }
 
 /** The questions waiting on the user now. */

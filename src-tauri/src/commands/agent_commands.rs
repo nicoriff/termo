@@ -153,6 +153,12 @@ pub async fn agent_questions(app: tauri::AppHandle) -> Result<Vec<RunQuestion>, 
     dispatch(app, "agent_questions", json!({})).await
 }
 
+/// A folder approval can only come from the desktop permission card.
+#[tauri::command]
+pub async fn agent_decide_folder(app: tauri::AppHandle, question_id: String, allow: bool) -> Result<bool, String> {
+    dispatch(app, "agent_decide_folder", json!({ "question_id": question_id, "allow": allow })).await
+}
+
 /// The user's answer to one of them. False when it wasn't waiting any more.
 #[tauri::command]
 pub async fn agent_answer_question(app: tauri::AppHandle, question_id: String, answer: String) -> Result<bool, String> {

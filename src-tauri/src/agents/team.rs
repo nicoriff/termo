@@ -43,6 +43,7 @@ const MAX_BOARD_KEYS: usize = 200;
 /// A run that works with others, known to the MCP server by its token.
 #[derive(Clone, Debug)]
 pub struct Session {
+    pub(super) folders: Option<std::sync::Arc<super::folder_access::Access>>,
     pub console_team: Option<String>,
     /// The spec the run started with (the wizard's test runs one not saved yet).
     pub caller: AgentSpec,
@@ -75,11 +76,17 @@ fn sessions() -> &'static Mutex<HashMap<String, Session>> {
 }
 
 /// Registers a run that's starting; returns the token it gets.
+#[cfg(test)]
 pub fn open_session(spec: &AgentSpec, run_id: &str, link: Option<&RunLink>, rehearsal: bool, console_team: Option<String>) -> String {
+    open_with_access(spec,run_id,link,rehearsal,console_team,false)
+}
+
+pub(super) fn open_with_access(spec: &AgentSpec, run_id: &str, link: Option<&RunLink>, rehearsal: bool, console_team: Option<String>, interactive: bool) -> String {
     let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
     let mut path = link.map(|link| link.path.clone()).unwrap_or_default();
     path.push(spec.id.clone());
     let session = Session {
+        folders: (interactive && !rehearsal).then(Default::default),
         console_team,
         caller: spec.clone(),
         run_id: run_id.to_string(),

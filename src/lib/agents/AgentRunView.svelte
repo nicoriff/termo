@@ -177,7 +177,7 @@
   const elapsed = $derived(run ? (run.endedAt ?? agentsStore.now) - run.startedAt : 0);
 
   /** What this run is waiting on the user for. */
-  const question = $derived(agentsStore.questions.find((candidate) => candidate.runId === runId) ?? null);
+  const question = $derived(agentsStore.questions.find((candidate) => !candidate.folder && candidate.runId === runId) ?? null);
   const waitsUntil = $derived(
     question ? new Date(question.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
   );

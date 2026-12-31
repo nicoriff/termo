@@ -33,6 +33,7 @@ pub mod store;
 pub mod team;
 pub mod team_chat;
 pub mod flow;
+mod folder_access;
 pub mod swarm;
 pub mod webhook;
 

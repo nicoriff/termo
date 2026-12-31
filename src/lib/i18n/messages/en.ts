@@ -2329,6 +2329,17 @@ export const en: Messages = {
       },
     },
     teams: {
+      folderAccess: {
+        title: "Read access request",
+        path: "Requested folder",
+        reason: "Agent’s reason",
+        scope: "This agent can list the folder and read text files in it and its subfolders until this run ends. Content may be sent to the model provider.",
+        deny: "Deny",
+        allow: "Allow this time",
+        expires: "Automatically denied in {time}.",
+        pending: "{n} requests",
+        view: "View run",
+      },
       dynamic: {
         adaptive: "Adaptive · AI",
         planning: "Planning",
