@@ -129,6 +129,7 @@ export const GRAPH = { nodeWidth: 150, nodeHeight: 46, columnGap: 70, rowGap: 22
 export function layoutGraph(
   agents: AgentSpec[],
   entryId: string,
+  size = GRAPH,
 ): { nodes: GraphNode[]; edges: GraphEdge[]; width: number; height: number; looseTop: number | null } {
   const ids = new Set(agents.map((agent) => agent.id));
   const edges: GraphEdge[] = [];
@@ -167,29 +168,29 @@ export function layoutGraph(
     rows.set(col, row + 1);
     return {
       agent,
-      x: col * (GRAPH.nodeWidth + GRAPH.columnGap),
-      y: row * (GRAPH.nodeHeight + GRAPH.rowGap),
+      x: col * (size.nodeWidth + size.columnGap),
+      y: row * (size.nodeHeight + size.rowGap),
     };
   });
   const columns = Math.max(1, ...[...column.values()].map((col) => col + 1));
   const maxRows = Math.max(1, ...rows.values());
-  let width = team.length > 0 ? columns * GRAPH.nodeWidth + (columns - 1) * GRAPH.columnGap : 0;
-  let height = team.length > 0 ? maxRows * GRAPH.nodeHeight + (maxRows - 1) * GRAPH.rowGap : 0;
+  let width = team.length > 0 ? columns * size.nodeWidth + (columns - 1) * size.columnGap : 0;
+  let height = team.length > 0 ? maxRows * size.nodeHeight + (maxRows - 1) * size.rowGap : 0;
 
-  const looseTop = loose.length === 0 ? null : team.length > 0 ? height + GRAPH.looseGap : 0;
+  const looseTop = loose.length === 0 ? null : team.length > 0 ? height + size.looseGap : 0;
   if (looseTop !== null) {
-    const perRow = Math.max(columns, GRAPH.loosePerRow);
+    const perRow = Math.max(columns, size.loosePerRow);
     loose.forEach((agent, index) => {
       nodes.push({
         agent,
-        x: (index % perRow) * (GRAPH.nodeWidth + GRAPH.rowGap),
-        y: looseTop + Math.floor(index / perRow) * (GRAPH.nodeHeight + GRAPH.rowGap),
+        x: (index % perRow) * (size.nodeWidth + size.rowGap),
+        y: looseTop + Math.floor(index / perRow) * (size.nodeHeight + size.rowGap),
       });
     });
     const across = Math.min(loose.length, perRow);
     const down = Math.ceil(loose.length / perRow);
-    width = Math.max(width, across * GRAPH.nodeWidth + (across - 1) * GRAPH.rowGap);
-    height = looseTop + down * GRAPH.nodeHeight + (down - 1) * GRAPH.rowGap;
+    width = Math.max(width, across * size.nodeWidth + (across - 1) * size.rowGap);
+    height = looseTop + down * size.nodeHeight + (down - 1) * size.rowGap;
   }
   return { nodes, edges, width, height, looseTop };
 }

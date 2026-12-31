@@ -295,6 +295,8 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
+            mission: None,
             failure: None,
         };
         assert!(notifier.run(&run).is_none());
@@ -317,6 +319,8 @@ mod tests {
             cost_usd: None,
             link: None,
             rehearsal: false,
+            chat: None,
+            mission: None,
             failure: None,
         };
         let mut failed = HashSet::new();

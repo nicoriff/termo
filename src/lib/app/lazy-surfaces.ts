@@ -3,6 +3,7 @@ import { lazy } from "$lib/core/lazy";
 /** The window's panels and dialogs, loaded the first time each shows rather
  * than with the bundle every window parses before it can start. A panel left
  * open from the last run loads before the window shows (see startup.ts). */
+export const loadTeamsSidebar = lazy(() => import("$lib/agents/TeamsSidebar.svelte"));
 export const loadAgentsSidebar = lazy(() => import("$lib/agents/AgentsSidebar.svelte"));
 export const loadExplorerPanel = lazy(() => import("$lib/explorer/ExplorerPanel.svelte"));
 export const loadGitPanel = lazy(() => import("$lib/git/GitPanel.svelte"));

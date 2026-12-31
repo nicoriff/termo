@@ -28,6 +28,8 @@
   import { orchestrationStore } from "./orchestration-store.svelte";
   import { askingAgentIds } from "./orchestration-spec";
 
+  let { teamsOnly = false }: { teamsOnly?: boolean } = $props();
+
   /** Agents whose orchestration task waits on the user: asked on the plan. */
   const askingInPlans = $derived(askingAgentIds(orchestrationStore.all));
 
@@ -37,7 +39,8 @@
   /** The board the agents share, while it's open. */
   let boardOpen = $state(false);
   let board = $state<Record<string, BoardEntry>>({});
-  const usesBoard = $derived(agentsStore.localAgents.some((agent) => agent.collaboration.board));
+  const local = $derived(agentsStore.localAgents.filter((agent) => !agentsStore.teamMemberIds.has(agent.id)));
+  const usesBoard = $derived(local.some((agent) => agent.collaboration.board));
   // Any run ending may have written on it.
   const runsSignature = $derived(
     Object.values(agentsStore.lastRun)
@@ -62,6 +65,8 @@
 
   // Projects: each a group of agents; agents in none go last.
   const groups = $derived(groupByProject(agentsStore.localAgents, agentsStore.localProjects));
+  const teams = $derived(agentsStore.teams);
+  const folders = $derived(agentsStore.localProjects.filter((project) => !project.isolated));
   const loose = $derived(groups.get("") ?? []);
   let projectMenuFor = $state<string | null>(null);
   let deletingProject = $state<string | null>(null);
@@ -128,6 +133,7 @@
     movingFor = null;
     try {
       await agentsStore.moveAgent(agentId, projectId);
+      agentsStore.showForProject(projectId);
     } catch (reason) {
       errors = { ...errors, [agentId]: String(reason) };
     }
@@ -173,7 +179,8 @@
           border: "1px solid var(--pane-active-border, #3a6df0)",
           background: "var(--tabbar-active-bg-solid, #252526)",
           color: "var(--titlebar-fg, #d4d4d4)",
-          font: "12px system-ui, sans-serif",
+          font: getComputedStyle(document.body).font,
+          fontSize: "12px",
           boxShadow: "0 6px 18px rgba(0, 0, 0, 0.4)",
           whiteSpace: "nowrap",
         });
@@ -342,10 +349,10 @@
     { id: "local", label: "agents.sections.local" },
     { id: "orchestration", label: "agents.sections.orchestration" },
   ];
-  const section = $derived(agentsStore.section);
-  const sectionTabs = $derived(!(appConfigStore.aiModeEnabled && appConfigStore.agentsInActivityBar));
+  const section = $derived(teamsOnly ? "teams" : agentsStore.section);
+  const sectionTabs = $derived(!teamsOnly && !(appConfigStore.aiModeEnabled && appConfigStore.agentsInActivityBar));
 
-  sectionHeader({ actions: headerActions, note: () => sectionTabs ? "" : t(SECTIONS.find((item) => item.id === section)!.label) });
+  sectionHeader({ actions: headerActions, note: () => teamsOnly || sectionTabs ? "" : t(SECTIONS.find((item) => item.id === section)!.label) });
 </script>
 
 <svelte:window
@@ -359,7 +366,7 @@
 
 <aside
   class="agents"
-  aria-label={t("agents.title")}
+  aria-label={teamsOnly ? t("agents.teams.title") : t("agents.title")}
 >
   <div class="agents-inner">
 
@@ -419,7 +426,7 @@
       </section>
     {/if}
 
-    {#snippet agentRow(agent: AgentSpec)}
+    {#snippet agentRow(agent: AgentSpec, entry = false)}
         {@const last = agentsStore.lastRun[agent.id] ?? null}
         {@const state = agentState(agent, last, !!agentsStore.questionOf(agent.id) || askingInPlans.has(agent.id))}
         {@const running = last?.status === "running"}
@@ -445,6 +452,9 @@
             <div class="agent-name-line">
               <span class="agent-name">{agent.name}</span>
               <ConsoleIcon kind={agent.engine} size={11} />
+              {#if entry}
+                <span class="entry-tag" title={t("agents.teams.leader")}>{t("agents.projects.review.entryBadge")}</span>
+              {/if}
               {#if agent.deploy.github}
                 <button
                   class="deploy-badge"
@@ -456,7 +466,7 @@
                 >
               {/if}
             </div>
-            <div class="agent-state" style="color:{toneColor(state.tone)}">
+            <div class="agent-state" style:color={state.tone === "idle" ? "inherit" : toneColor(state.tone)}>
               <span class="state-dot" class:pulsing={running} style="background:{toneColor(state.tone)}"></span>
               <span class="state-text">
                 {t(state.key, state.params)}{#if age && !running}{" · "}{t(age.key, age.params)}{/if}
@@ -478,7 +488,7 @@
             {#if agent.triggers.after && agent.enabled && !running}
               <div class="agent-next">⛓ {t("agents.next.after", { name: nameOf(agent.triggers.after.agentId) })}</div>
             {/if}
-            {#if agent.collaboration.contacts.length > 0 && agent.enabled && !running}
+            {#if !teamsOnly && agent.collaboration.contacts.length > 0 && agent.enabled && !running}
               <div class="agent-next">🤝 {t("agents.next.team")}</div>
             {/if}
             {#if errors[agent.id]}
@@ -578,7 +588,19 @@
     {/snippet}
 
     <div class="agents-list">
-      {#each agentsStore.localProjects as project (project.id)}
+      {#if teamsOnly && !teams.length}
+        <div class="agents-empty">
+          <div class="empty-icon">🤝</div>
+          <p class="empty-title">{t("agents.teams.empty")}</p>
+          <p class="empty-text">{t("agents.teams.emptyHint")}</p>
+          <button class="empty-button" onclick={() => uiState.openProjectDialog(null, true)}>{t("agents.teams.create")}</button>
+          <button class="empty-link" onclick={() => void importAgents()}>{t("agents.portable.orImport")}</button>
+        </div>
+      {/if}
+      {#if !teamsOnly && folders.length}
+        <div class="loose-title">{t("agents.teams.projects")}</div>
+      {/if}
+      {#each teamsOnly ? teams : folders as project (project.id)}
         {@const members = groups.get(project.id) ?? []}
         {@const collapsed = agentsStore.collapsed.includes(project.id)}
         {@const tone = projectTone(members, agentsStore.lastRun)}
@@ -693,7 +715,7 @@
           {#if !collapsed}
             <div class="project-members" transition:slide={{ duration: 120, easing: cubicOut }}>
               {#each members as agent (agent.id)}
-                {@render agentRow(agent)}
+                {@render agentRow(agent, teamsOnly && project.entryAgentId === agent.id)}
               {:else}
                 <p class="group-empty">{t("agents.projects.groupEmpty")}</p>
               {/each}
@@ -702,27 +724,29 @@
         </div>
       {/each}
 
-      {#if agentsStore.localProjects.length > 0 && (loose.length > 0 || dragging)}
-        <div class="loose-group" class:drop-target={dropOn === ""} data-drop-project="">
-          <div class="loose-title">{t("agents.projects.loose")}</div>
+      {#if !teamsOnly}
+        {#if folders.length > 0 && (loose.length > 0 || dragging)}
+          <div class="loose-group" class:drop-target={dropOn === ""} data-drop-project="">
+            <div class="loose-title">{t("agents.projects.loose")}</div>
+            {#each loose as agent (agent.id)}
+              {@render agentRow(agent)}
+            {/each}
+          </div>
+        {:else}
           {#each loose as agent (agent.id)}
             {@render agentRow(agent)}
           {/each}
-        </div>
-      {:else}
-        {#each loose as agent (agent.id)}
-          {@render agentRow(agent)}
-        {/each}
-      {/if}
-      {#if agentsStore.localAgents.length === 0 && agentsStore.localProjects.length === 0}
-        <div class="agents-empty">
-          <div class="empty-icon">🤖</div>
-          <p class="empty-title">{t("agents.empty.title")}</p>
-          <p class="empty-text">{t("agents.empty.text")}</p>
-          <button class="empty-button" onclick={() => uiState.openAgentWizard(null, true)}>{t("agents.empty.create")}</button>
-          <button class="empty-link" onclick={() => void importAgents()}>{t("agents.portable.orImport")}</button>
-          <button class="empty-link" onclick={() => uiState.openProjectDialog(null)}>{t("agents.projects.orNew")}</button>
-        </div>
+        {/if}
+        {#if local.length === 0 && folders.length === 0}
+          <div class="agents-empty">
+            <div class="empty-icon">🤖</div>
+            <p class="empty-title">{t("agents.empty.title")}</p>
+            <p class="empty-text">{t("agents.empty.text")}</p>
+            <button class="empty-button" onclick={() => uiState.openAgentWizard(null, true)}>{t("agents.empty.create")}</button>
+            <button class="empty-link" onclick={() => void importAgents()}>{t("agents.portable.orImport")}</button>
+            <button class="empty-link" onclick={() => uiState.openProjectDialog(null)}>{t("agents.projects.orNew")}</button>
+          </div>
+        {/if}
       {/if}
     </div>
     {/if}
@@ -732,8 +756,10 @@
 <!-- Its header's buttons, shown in the side panel's header for it
      (see SidePanelColumn). -->
 {#snippet headerActions()}
-      {#if section === "local" && agentsStore.localAgents.length > 0}
-        <span class="agents-count">{agentsStore.localAgents.length}</span>
+      {#if teamsOnly}
+        <span class="agents-count">{teams.length}</span>
+      {:else if section === "local" && local.length > 0}
+        <span class="agents-count">{local.length}</span>
       {/if}
       {#if section === "orchestration"}
         <button
@@ -745,49 +771,56 @@
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.3" /></svg>
         </button>
       {:else}
-      {#if usesBoard || boardOpen}
+        {#if !teamsOnly && (usesBoard || boardOpen)}
+          <button
+            class="icon-button"
+            class:active={boardOpen}
+            title={boardOpen ? t("agents.board.close") : t("agents.board.open")}
+            aria-label={boardOpen ? t("agents.board.close") : t("agents.board.open")}
+            aria-pressed={boardOpen}
+            onclick={() => (boardOpen = !boardOpen)}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <rect x="1.5" y="2" width="9" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
+              <path d="M3.5 4.5h5M3.5 6.5h3" stroke="currentColor" stroke-width="1.1" />
+            </svg>
+          </button>
+        {/if}
         <button
           class="icon-button"
-          class:active={boardOpen}
-          title={boardOpen ? t("agents.board.close") : t("agents.board.open")}
-          aria-label={boardOpen ? t("agents.board.close") : t("agents.board.open")}
-          aria-pressed={boardOpen}
-          onclick={() => (boardOpen = !boardOpen)}
+          title={t("agents.portable.import")}
+          aria-label={t("agents.portable.import")}
+          onclick={() => void importAgents()}
         >
           <svg viewBox="0 0 12 12" aria-hidden="true">
-            <rect x="1.5" y="2" width="9" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.1" />
-            <path d="M3.5 4.5h5M3.5 6.5h3" stroke="currentColor" stroke-width="1.1" />
+            <path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M1.5 8.5v2h9v-2" fill="none" stroke="currentColor" stroke-width="1.2" />
           </svg>
         </button>
-      {/if}
-      <button
-        class="icon-button"
-        title={t("agents.portable.import")}
-        aria-label={t("agents.portable.import")}
-        onclick={() => void importAgents()}
-      >
-        <svg viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M1.5 8.5v2h9v-2" fill="none" stroke="currentColor" stroke-width="1.2" />
-        </svg>
-      </button>
-      <button
-        class="icon-button"
-        title={t("agents.projects.new")}
-        aria-label={t("agents.projects.new")}
-        onclick={() => uiState.openProjectDialog(null)}
-      >
-        <svg viewBox="0 0 12 12" aria-hidden="true">
-          <path d="M1.5 3h3l1 1h5v6h-9z M6 5.5v3M4.5 7h3" fill="none" stroke="currentColor" stroke-width="1.1" />
-        </svg>
-      </button>
-      <button
-        class="icon-button"
-        title={t("agents.new")}
-        aria-label={t("agents.new")}
-        onclick={() => uiState.openAgentWizard(null, true)}
-      >
-        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.3" /></svg>
-      </button>
+        {#if teamsOnly}
+          <button class="icon-button" title={t("agents.teams.new")} aria-label={t("agents.teams.new")}
+            onclick={() => uiState.openProjectDialog(null, true)}>
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.3" /></svg>
+          </button>
+        {:else}
+          <button
+            class="icon-button"
+            title={t("agents.projects.new")}
+            aria-label={t("agents.projects.new")}
+            onclick={() => uiState.openProjectDialog(null)}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M1.5 3h3l1 1h5v6h-9z M6 5.5v3M4.5 7h3" fill="none" stroke="currentColor" stroke-width="1.1" />
+            </svg>
+          </button>
+          <button
+            class="icon-button"
+            title={t("agents.new")}
+            aria-label={t("agents.new")}
+            onclick={() => uiState.openAgentWizard(null, true)}
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9" stroke="currentColor" stroke-width="1.3" /></svg>
+          </button>
+        {/if}
       {/if}
 {/snippet}
 
@@ -814,7 +847,7 @@
   .board-title {
     margin-bottom: 6px;
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     opacity: 0.55;
@@ -934,7 +967,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 4px 0;
+    padding: 6px;
     scrollbar-width: thin;
   }
 
@@ -984,10 +1017,17 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px 6px 4px;
+    padding: 5px 6px;
     cursor: pointer;
     outline: none;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 23px;
+    border-radius: 5px;
+  }
+
+  .project-group + .project-group {
+    margin-top: 5px;
   }
 
   .project-row:hover .agent-actions,
@@ -998,7 +1038,12 @@
 
   .project-row .agents-count {
     flex: 0 0 auto;
-    font-weight: normal;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    padding: 1px 5px;
+    border-radius: 5px;
+    opacity: 0.72;
   }
 
   .chevron {
@@ -1038,8 +1083,62 @@
     white-space: nowrap;
   }
 
+  .project-members {
+    --tree-guide: color-mix(in srgb, currentColor 18%, transparent);
+    margin-left: 14px;
+    padding-left: 13px;
+    position: relative;
+  }
+
   .project-members .agent-row {
-    padding-left: 24px;
+    padding: 5px 6px;
+    gap: 7px;
+    border-radius: 5px;
+  }
+
+  .project-members .agent-row::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -13px;
+    border-left: 1px solid var(--tree-guide);
+  }
+
+  .project-members .agent-row:last-child::after {
+    height: 15px;
+  }
+
+  .project-members .agent-row::before {
+    content: "";
+    position: absolute;
+    top: 15px;
+    left: -13px;
+    width: 12px;
+    border-top: 1px solid var(--tree-guide);
+  }
+
+  .project-members .agent-icon {
+    min-width: 16px;
+    text-align: center;
+    font-size: 13px;
+    line-height: 18px;
+    opacity: 0.85;
+  }
+
+  .project-members .agent-name {
+    font-size: 12px;
+    opacity: 0.91;
+  }
+
+  .entry-tag {
+    flex-shrink: 0;
+    color: var(--titlebar-fg, inherit);
+    opacity: 0.7;
+    font-size: 10px;
+    border: 1px solid var(--tree-guide);
+    border-radius: 4px;
+    padding: 0 4px;
   }
 
   .project-error {
@@ -1048,16 +1147,16 @@
 
   .group-empty {
     margin: 0;
-    padding: 2px 12px 8px 28px;
+    padding: 4px 6px 7px;
     font-size: 11px;
     opacity: 0.5;
   }
 
   .loose-title {
-    margin-top: 6px;
-    padding: 6px 12px 4px;
+    margin-top: 4px;
+    padding: 5px 8px;
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     opacity: 0.55;
@@ -1099,7 +1198,7 @@
   }
 
   .agent-name {
-    font-weight: 600;
+    font-weight: 400;
     font-size: 12.5px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1110,19 +1209,19 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
+    font-size: 10.5px;
   }
 
   .state-text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    opacity: 0.9;
+    opacity: 0.78;
   }
 
   .state-dot {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     flex-shrink: 0;
     border-radius: 50%;
   }
@@ -1165,10 +1264,17 @@
   /* Only on hover (or with the menu open), so a list of agents reads as a
      list and not as a toolbar. */
   .agent-actions {
+    position: absolute;
+    right: 6px;
+    top: 4px;
     display: flex;
     gap: 2px;
     opacity: 0;
     transition: opacity 100ms ease;
+  }
+
+  :is(.agent-row, .project-row):is(:hover, :focus-within, .menu-open) {
+    padding-right: 56px;
   }
 
   .agent-row:hover .agent-actions,
@@ -1269,7 +1375,7 @@
 
   .empty-title {
     margin: 10px 0 4px;
-    font-weight: 600;
+    font-weight: 500;
     font-size: 13px;
   }
 

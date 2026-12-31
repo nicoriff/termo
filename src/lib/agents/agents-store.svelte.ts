@@ -137,6 +137,35 @@ class AgentsStore {
     return this.projects.filter((project) => !project.orchestrationId && !project.kanbanId);
   }
 
+  readonly teams = $derived(this.localProjects.filter((project) => project.isolated));
+  readonly teamMemberIds = $derived.by(() => {
+    const ids = new Set(this.teams.map((team) => team.id));
+    return new Set(this.agents.filter((agent) => ids.has(agent.projectId)).map((agent) => agent.id));
+  });
+  readonly teamRunning = $derived(Object.values(this.lastRun).filter((run) =>
+    run.status === "running" && this.teamMemberIds.has(run.agentId)).length);
+  readonly teamQuestions = $derived(this.questions.filter((q) => this.teamMemberIds.has(q.agentId)).length);
+
+  get teamsOpen(): boolean {
+    return sidePanelStore.isShown("teams");
+  }
+
+  showTeams(): void {
+    if (appConfigStore.aiModeEnabled) sidePanelStore.show("teams");
+  }
+
+  toggleTeams(): void {
+    if (appConfigStore.aiModeEnabled) sidePanelStore.toggle("teams");
+  }
+
+  showForProject(id: string): void {
+    if (this.teams.some((team) => team.id === id)) this.showTeams();
+    else {
+      this.setSection("local");
+      this.setOpen(true);
+    }
+  }
+
   /** The user's own agents: not the ones an orchestration made. */
   get localAgents(): AgentSpec[] {
     const teams = new Set(this.projects.filter((project) => project.orchestrationId || project.kanbanId).map((project) => project.id));
@@ -161,15 +190,22 @@ class AgentsStore {
     return answerAgentQuestion(questionId, answer);
   }
 
+  private tickSubscribers = 0;
+  private timer?: ReturnType<typeof setInterval>;
+
   /** Keeps `now` current while the panel shows (the panel calls it as it
    * mounts); the returned function stops it. */
   tick(): () => void {
-    this.now = Date.now();
-    const timer = setInterval(() => {
+    if (this.tickSubscribers++ === 0) {
       this.now = Date.now();
-      void this.refreshNextRuns();
-    }, 30_000);
-    return () => clearInterval(timer);
+      this.timer = setInterval(() => {
+        this.now = Date.now();
+        void this.refreshNextRuns();
+      }, 30_000);
+    }
+    return () => {
+      if (--this.tickSubscribers === 0) clearInterval(this.timer);
+    };
   }
 
   toggle(): void {

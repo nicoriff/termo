@@ -4,7 +4,7 @@
   import { cubicOut } from "svelte/easing";
   import { t } from "$lib/i18n/i18n.svelte";
   import { uiState } from "$lib/core/ui-state.svelte";
-  import { draftProject, type AgentSpec, type GeneratedProject, type Project } from "$lib/core/agents-client";
+  import { agentModels, type AgentEngine, type ModelOption, draftProject, type AgentSpec, type GeneratedProject, type Project } from "$lib/core/agents-client";
   import { aiEngine } from "./ai-engine.svelte";
   import AiEnginePicker from "./AiEnginePicker.svelte";
   import { newTabOptions } from "$lib/layout/new-tab-options.svelte";
@@ -14,15 +14,28 @@
   import { AUTONOMY_TITLE_KEYS } from "./agent-spec";
   import { PROJECT_ICONS, estimatedRunsPerDay, newProject, projectWarnings } from "./project-spec";
   import { PROJECT_TEMPLATES, buildFromTemplate, templateDescription, templateName, type ProjectTemplate } from "./project-templates";
+  import { ENGINE_NAMES } from "./orchestration-spec";
   import ProjectGraph from "./ProjectGraph.svelte";
   import FolderField from "./FolderField.svelte";
 
   const editing = uiState.projectDialog?.project ?? null;
 
+  const creatingTeam = uiState.projectDialog?.team ?? false;
+  const newTitle = $derived(creatingTeam ? t("agents.teams.new") : t("agents.projects.dialog.titleNew"));
+
+  function blankProject() {
+    const value = newProject(crypto.randomUUID());
+    if (creatingTeam) {
+      value.isolated = true;
+      value.icon = "🤝";
+    }
+    return value;
+  }
+
   type Mode = "empty" | "template" | "ai";
-  let mode = $state<Mode>("empty");
+  let mode = $state<Mode>(creatingTeam ? "template" : "empty");
   /** What's being set up: the project, and (from a template or AI) its team. */
-  let project = $state<Project>(editing ? structuredClone($state.snapshot(editing)) : newProject(crypto.randomUUID()));
+  let project = $state<Project>(editing ? structuredClone($state.snapshot(editing)) : blankProject());
   let draft = $state<GeneratedProject | null>(null);
   let selected = $state<string | null>(null);
   let description = $state("");
@@ -56,10 +69,28 @@
     uiState.closeProjectDialog();
   }
 
+  let search = $state("");
+  const matches = $derived(PROJECT_TEMPLATES.filter((item) =>
+    [t(templateName(item)), t(templateDescription(item))].join(" ").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+  ));
+  let models = $state<Partial<Record<AgentEngine, ModelOption[]>>>({});
+  const engines = Object.keys(ENGINE_NAMES) as AgentEngine[];
+
+  function loadModels(id: AgentEngine) {
+    if (models[id]) return;
+    models[id] = [];
+    void agentModels(id).then((list) => {
+      models[id] = list;
+    }).catch(() => {
+      delete models[id];
+    });
+  }
+
   function useTemplate(template: ProjectTemplate) {
     const built = buildFromTemplate(template, (key) => t(key), project.workDir || hereFolder || "", () =>
       crypto.randomUUID(),
     );
+    for (const member of built.agents) member.engine = engine ?? member.engine;
     draft = { ...built, integrations: [], explanation: "" };
     project = built.project;
     selected = null;
@@ -73,6 +104,7 @@
       const generated = await draftProject(description.trim(), project.workDir, engine);
       draft = generated;
       project = generated.project;
+      if (creatingTeam) project.isolated = true;
       selected = null;
     } catch (reason) {
       error = String(reason);
@@ -100,7 +132,7 @@
       } else {
         await agentsStore.saveProject(project);
       }
-      agentsStore.setOpen(true);
+      agentsStore.showForProject(project.id);
       if (!editing) workspaceStore.openProject(project.id, project.name);
       close();
     } catch (reason) {
@@ -148,12 +180,27 @@
   </div>
   {#if showTeam}
     <label class="toggle">
-      <input type="checkbox" bind:checked={project.isolated} />
+      <input type="checkbox" disabled={creatingTeam} bind:checked={project.isolated} />
       <span>
         <span class="toggle-title">{t("agents.projects.dialog.team")}</span>
         <span class="hint">{t("agents.projects.dialog.teamHint")}</span>
       </span>
     </label>
+    {#if editing && project.isolated}
+      <label class="toggle">
+        <input type="checkbox" bind:checked={project.consoleMissions} />
+        <span>
+          <span class="toggle-title">{t("agents.teams.console")}</span>
+          <span class="hint">{t("agents.teams.consoleHint")}</span>
+        </span>
+      </label>
+      {#if project.consoleMissions}
+        {#each projectAgents as member (member.id)}
+          {@const ready = member.enabled && member.collaboration.fromConsoles && (member.autonomy !== "run" || member.collaboration.consolesMayRun)}
+          <div class="hint">{ready ? "✓" : "–"} {member.name} · {ready ? t("agents.teams.available") : t("agents.teams.unavailable")}</div>
+        {/each}
+      {/if}
+    {/if}
     {#if editing}
       <label class="label" for="project-entry">{t("agents.projects.dialog.entry")}</label>
       <p class="hint">{t("agents.projects.dialog.entryHint")}</p>
@@ -179,7 +226,7 @@
     class="dialog"
     role="dialog"
     aria-modal="true"
-    aria-label={editing ? t("agents.projects.dialog.titleEdit") : t("agents.projects.dialog.titleNew")}
+    aria-label={editing ? t("agents.projects.dialog.titleEdit") : newTitle}
     tabindex="-1"
     bind:this={dialogEl}
     transition:fly={{ y: -16, duration: 180, easing: cubicOut }}
@@ -189,7 +236,7 @@
       <span class="dialog-icon">{project.icon}</span>
       <div class="dialog-heading">
         <span class="dialog-title">
-          {editing ? t("agents.projects.dialog.titleEdit") : draft ? t("agents.projects.review.title") : t("agents.projects.dialog.titleNew")}
+          {editing ? t("agents.projects.dialog.titleEdit") : draft ? t("agents.projects.review.title") : newTitle}
         </span>
         {#if project.name}<span class="dialog-sub">{project.name}</span>{/if}
       </div>
@@ -214,6 +261,34 @@
           <label class="label inline" for="review-limit">{t("agents.projects.dialog.limit")}</label>
           <input id="review-limit" class="field narrow" type="number" min="0" bind:value={project.limits.maxRunsPerDay} />
         </div>
+        <div class="label">{t("agents.teams.engines")}</div>
+        {#each reviewAgents as member (member.id)}
+          <div class="member-engine">
+            <button class="member-name" class:chosen={selected === member.id} onclick={() => (selected = member.id)}>
+              {member.icon} {member.name}
+            </button>
+            <select class="field" aria-label={member.name + " · " + t("agents.wizard.engine.engine")}
+              value={member.engine} onchange={(event) => {
+                member.engine = event.currentTarget.value as AgentEngine;
+                member.model = "";
+                loadModels(member.engine);
+              }}>
+              {#each engines as id}
+                <option value={id} disabled={!aiEngine.installed.includes(id)}>
+                  {ENGINE_NAMES[id]}{aiEngine.installed.includes(id) ? "" : " · " + t("agents.wizard.engine.notInstalled")}
+                </option>
+              {/each}
+            </select>
+            <input class="field" aria-label={member.name + " · " + t("agents.wizard.engine.model")}
+              placeholder={t("agents.wizard.defaultModel")} list={"models-" + member.id}
+              onfocus={() => loadModels(member.engine)} bind:value={member.model} />
+            <datalist id={"models-" + member.id}>
+              {#each models[member.engine] ?? [] as model}
+                <option value={model.id}>{model.name}</option>
+              {/each}
+            </datalist>
+          </div>
+        {/each}
         <ProjectGraph agents={reviewAgents} entryId={project.entryAgentId} {selected} onselect={(id) => (selected = selected === id ? null : id)} />
         {#each draft.agents as agent (agent.id)}
           {#if agent.id === selected}
@@ -291,15 +366,21 @@
               </button>
             {/if}
           </div>
+          <input type="search" class="field search" placeholder={t("agents.teams.search")}
+            aria-label={t("agents.teams.search")} bind:value={search} />
           <div class="templates">
-            {#each PROJECT_TEMPLATES as template (template.id)}
+            {#each matches as template (template.id)}
               <button class="template" onclick={() => useTemplate(template)}>
                 <span class="template-icon">{template.icon}</span>
                 <span class="template-text">
                   <span class="card-title">{t(templateName(template))}</span>
                   <span class="card-text">{t(templateDescription(template))}</span>
+                  <span class="template-meta">{t("agents.teams.members", { n: String(template.members.length) })}
+                    · {[...new Set(template.members.map((member) => t(AUTONOMY_TITLE_KEYS[member.autonomy])))].join(" / ")}</span>
                 </span>
               </button>
+            {:else}
+              <span class="hint">{t("agents.teams.noMatches")}</span>
             {/each}
           </div>
         {:else}
@@ -346,14 +427,14 @@
     <footer class="dialog-footer">
       {#if error}<span class="error">{error}</span>{:else}<span class="footer-hint">{t("agents.wizard.keysHint")}</span>{/if}
       {#if draft && !editing}
-        <button class="button" onclick={() => ((draft = null), (project = newProject(crypto.randomUUID())))}>
+        <button class="button" onclick={() => ((draft = null), (project = blankProject()))}>
           {t("agents.wizard.back")}
         </button>
       {/if}
       <button class="button" onclick={close}>{t("agents.wizard.cancel")}</button>
       {#if editing || draft || mode === "empty"}
         <button class="button primary" disabled={saving} onclick={() => void save()}>
-          {editing ? t("agents.wizard.save") : t("agents.projects.dialog.create")}
+          {editing ? t("agents.wizard.save") : creatingTeam ? t("agents.teams.create") : t("agents.projects.dialog.create")}
         </button>
       {/if}
     </footer>
@@ -588,6 +669,29 @@
     line-height: 1.45;
     opacity: 0.7;
   }
+
+  .search { margin-top: 12px; }
+  .template-meta { font-size: 11px; opacity: 0.75; margin-top: 4px; }
+  .member-engine {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 5px;
+  }
+  .member-engine > * { min-width: 0; }
+  .member-name {
+    text-align: left;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font: inherit;
+    color: inherit;
+    border: none;
+    cursor: pointer;
+    background: transparent;
+  }
+  .member-name:hover, .member-name.chosen { text-decoration: underline; }
 
   .templates {
     display: grid;

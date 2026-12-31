@@ -63,7 +63,7 @@ class SidePanelStore {
   maximized = $state<number | null>(null);
   groups = $derived(visibleGroups(this.layout, id => {
     if (id === "git") return appConfigStore.gitEnabled;
-    if (id === "agents" || id === "kanban") return appConfigStore.aiModeEnabled;
+    if (id === "agents" || id === "teams" || id === "kanban") return appConfigStore.aiModeEnabled;
     return true;
   }));
   zoom = $derived(this.groups.length > 1 && this.groups.some(g => g.index === this.maximized) ? this.maximized : null);

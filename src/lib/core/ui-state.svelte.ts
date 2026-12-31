@@ -61,7 +61,7 @@ class UiState {
    * new one) and whether saving creates it. */
   agentWizard = $state<{ spec: AgentSpec | null; isNew: boolean; fromTerminal: boolean; github: boolean } | null>(null);
   /** The project dialog: a new project (null) or one's settings. */
-  projectDialog = $state<{ project: Project | null } | null>(null);
+  projectDialog = $state<{ project: Project | null; team: boolean } | null>(null);
   /** "New orchestration": the work to plan (see OrchestrationDialog). */
   orchestrationDialog = $state(false);
   /** "Another computer…": which tile gets the tab with the console picked
@@ -265,9 +265,9 @@ class UiState {
     this.refocusTerminals();
   }
 
-  openProjectDialog(project: Project | null): void {
+  openProjectDialog(project: Project | null, team = false): void {
     if (!appConfigStore.aiModeEnabled) return;
-    this.projectDialog = { project };
+    this.projectDialog = { project, team };
   }
 
   closeProjectDialog(): void {

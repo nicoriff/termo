@@ -51,14 +51,50 @@ fn bearer(request: &tiny_http::Request) -> String {
         .unwrap_or_default()
 }
 
-pub fn handle(mut request: tiny_http::Request, agents: &Agents, root: &Path) {
-    let (hub, runner) = (&agents.hub, &agents.runner);
+pub fn handle(request: tiny_http::Request, agents: &Agents, root: &Path) {
+    serve(request, &agents.hub, &agents.runner, Some(agents), root);
+}
+
+/// When another Termo owns the public webhook port, bind a run-only
+/// endpoint on loopback. Never accept console tokens or webhooks here.
+pub(super) fn private_url(hub: Hub, runner: Arc<Runner>, token: String) -> Option<String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+    let server = tiny_http::Server::http(("127.0.0.1", 0)).ok()?;
+    let address = server.server_addr().to_ip()?;
+    std::thread::spawn(move || {
+        while team::session(&token).is_some() {
+            let request = match server.recv_timeout(std::time::Duration::from_millis(300)) {
+                Ok(Some(request)) => request,
+                Ok(None) => continue,
+                Err(_) => break,
+            };
+            if !is_mcp(request.url()) || !super::webhook::token_matches(&bearer(&request), &token) {
+                respond(request, 401, None);
+                continue;
+            }
+            if ACTIVE.fetch_add(1, Ordering::SeqCst) >= 16 {
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
+                respond(request, 503, None);
+                continue;
+            }
+            let (hub, runner) = (hub.clone(), runner.clone());
+            std::thread::spawn(move || {
+                serve(request, &hub, &runner, None, hub.root());
+                ACTIVE.fetch_sub(1, Ordering::SeqCst);
+            });
+        }
+    });
+    Some(format!("http://{address}{PATH}"))
+}
+
+fn serve(mut request: tiny_http::Request, hub: &Hub, runner: &Arc<Runner>, agents: Option<&Agents>, root: &Path) {
     // No server-initiated stream (GET) and no sessions to end (DELETE).
     if request.method() != &Method::Post {
         return respond(request, 405, None);
     }
     let token = bearer(&request);
-    let console = !token.is_empty() && console_bridge::is_console_token(root, &token);
+    let console = agents.is_some() && !token.is_empty() && console_bridge::is_console_token(root, &token);
     let session = (!token.is_empty() && !console).then(|| team::session(&token)).flatten();
     if !console && session.is_none() {
         return respond(request, 401, Some(json!({ "error": "unauthorized" })));
@@ -72,7 +108,7 @@ pub fn handle(mut request: tiny_http::Request, agents: &Agents, root: &Path) {
     };
     let answer = |message: &Value| match &session {
         Some(session) => Context { hub, runner, root, token: &token, session }.answer(message),
-        None => console_answer(agents, root, message),
+        None => console_answer(agents?, root, &token, message),
     };
     match message {
         Value::Array(batch) => {
@@ -92,7 +128,7 @@ pub fn handle(mut request: tiny_http::Request, agents: &Agents, root: &Path) {
 }
 
 /// A message from one of the user's consoles (see console_bridge.rs).
-fn console_answer(agents: &Agents, root: &Path, message: &Value) -> Option<Value> {
+pub(super) fn console_answer(agents: &Agents, root: &Path, token: &str, message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let reply = match message.get("method").and_then(Value::as_str).unwrap_or_default() {
@@ -108,7 +144,7 @@ fn console_answer(agents: &Agents, root: &Path, message: &Value) -> Option<Value
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
             let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-            let (text, is_error) = match console_bridge::call(agents, root, name, &args) {
+            let (text, is_error) = match console_bridge::call(agents, root, token, name, &args) {
                 Ok(text) => (text, false),
                 Err(text) => (text, true),
             };
@@ -144,6 +180,7 @@ impl Context<'_> {
             "ping" => result_reply(id, json!({})),
             "tools/list" => {
                 let mut list = tools(self.session);
+                list.extend(super::swarm::tools(self.root, self.session));
                 list.extend(kanban::tools::tools(self.root, self.session));
                 result_reply(id, json!({ "tools": list }))
             }
@@ -162,6 +199,12 @@ impl Context<'_> {
     }
 
     fn call(&self, name: &str, args: &Value) -> Result<String, String> {
+        if super::folder_access::is_tool(name) {
+            return super::folder_access::call(self.hub, self.token, self.session, name, args);
+        }
+        if name.starts_with("swarm_") {
+            return super::swarm::call(self.root, self.session, name, args);
+        }
         if kanban::tools::is_tool(name) {
             return kanban::tools::call(self.hub, self.session, name, args);
         }
@@ -248,6 +291,9 @@ pub fn tools(session: &Session) -> Vec<Value> {
     let collaboration = &session.caller.collaboration;
     let agent = json!({ "type": "string", "description": "The agent's name, as list_agents gives it." });
     let mut tools = Vec::new();
+    if session.folders.is_some() {
+        tools.extend(super::folder_access::tools());
+    }
     if !collaboration.contacts.is_empty() {
         tools.push(json!({
             "name": "list_agents",
@@ -314,7 +360,7 @@ mod tests {
         let mut caller = AgentSpec { id: "a".into(), name: "A".into(), ..AgentSpec::default() };
         caller.collaboration.contacts = contacts.iter().map(|id| id.to_string()).collect();
         caller.collaboration.board = board;
-        Session { caller, run_id: "r".into(), conversation_id: "r".into(), path: vec!["a".into()], rehearsal: false }
+        Session { folders: None, console_team: None, caller, run_id: "r".into(), conversation_id: "r".into(), path: vec!["a".into()], rehearsal: false }
     }
 
     fn names(session: &Session) -> Vec<String> {

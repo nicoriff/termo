@@ -25,12 +25,12 @@
 
   /** What's working right now, shown on each button so it's noticed with the
    * panel closed: the agents' runs, and the orchestrations running. */
-  const running = $derived(Object.values(agentsStore.lastRun).filter((run) => run.status === "running").length);
+  const running = $derived(Object.values(agentsStore.lastRun).filter((run) => run.status === "running" && !agentsStore.teamMemberIds.has(run.agentId)).length);
   const orchestrating = $derived(orchestrationStore.all.filter((item) => item.status === "running").length);
   /** Questions from agents waiting on the user: they win the badge, on the
    * button of the section where they're answered (a run's, or a plan's). */
   const asked = $derived(orchestrationStore.waitingQuestions);
-  const runAsked = $derived(agentsStore.questions.length);
+  const runAsked = $derived(agentsStore.questions.length - agentsStore.teamQuestions);
   const keys = (action: ShortcutAction) => formatKeybindingLabel(appConfigStore.getEffectiveShortcut(action), isMac);
   const localHint = $derived(`${t("agents.sections.local")} (${keys("toggleAgents")})`);
   const orchestrationHint = $derived(`${t("agents.sections.orchestration")} (${keys("toggleOrchestration")})`);
@@ -183,6 +183,28 @@ ${t("sidePanel.dragHint")}`;
         <span class="activity-badge asking" title={t("agents.orchestration.questions.badge", { n: String(runAsked) })}>?</span>
       {:else if running > 0}
         <span class="activity-badge">{running}</span>
+      {/if}
+    </button>
+    <button
+      class="activity-item"
+      class:active={agentsStore.teamsOpen}
+      class:folded={!agentsStore.teamsOpen && sidePanelStore.has("teams")}
+      title={withDragHint(t("agents.teams.title"))}
+      aria-label={t("agents.teams.title")}
+      aria-pressed={agentsStore.teamsOpen}
+      onclick={() => activate("teams")}
+      onpointerdown={(e) => startSectionDrag(e, "teams", t("agents.teams.title"))}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <g stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20M15.5 5a3.5 3.5 0 0 1 0 6.6M17.5 14a5 5 0 0 1 4 4.9V20" />
+      </g>
+      </svg>
+      {#if agentsStore.teamQuestions}
+        <span class="activity-badge asking" title={t("agents.orchestration.questions.badge", { n: String(agentsStore.teamQuestions) })}>?</span>
+      {:else if agentsStore.teamRunning}
+        <span class="activity-badge">{agentsStore.teamRunning}</span>
       {/if}
     </button>
     <button

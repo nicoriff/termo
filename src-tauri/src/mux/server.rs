@@ -609,13 +609,18 @@ impl Daemon {
     fn agents_overview(self: &Arc<Self>, root: &std::path::Path, full: bool, edit_allowed: bool) -> Value {
         let config = crate::agents::host::config_path().map(|path| crate::config::store::load_from(&path)).unwrap_or_default();
         let runtime = if !config.ai_mode_enabled { None } else { self.agents_runtime_kind() };
-        let (running, questions) = match runtime {
+        let (running, mut questions) = match runtime {
             Some(_) => (
                 self.agents_runtime("agents_running", json!({})).unwrap_or_else(|_| json!([])),
                 self.agents_runtime("agent_questions", json!({})).unwrap_or_else(|_| json!([])),
             ),
             None => (json!([]), json!([])),
         };
+        // The desktop alone asks for folder access. The remote text-answer
+        // form cannot settle these requests.
+        if let Some(items) = questions.as_array_mut() {
+            items.retain(|q| q.get("folder").is_none());
+        }
         // The agent CLIs installed here, as the app's new-tab menu offers
         // them; unknown while it isn't connected.
         let engines: Option<Vec<String>> = self.opener.locked().as_ref().map(|opener| {
@@ -751,7 +756,7 @@ impl Daemon {
     }
 
     fn pass_on_agent_event(&self, name: String, payload: Value) {
-        if !remote_agents::worth_passing_on(&name) {
+        if !remote_agents::worth_passing_on(&name) || (name == "agent-question" && payload.get("folder").is_some()) {
             return;
         }
         let message = ServerMessage::AgentEvent { name, payload };

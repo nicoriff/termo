@@ -75,6 +75,26 @@ pub async fn project_run(app: tauri::AppHandle, id: String, rehearsal: bool) -> 
     dispatch(app, "project_run", json!({ "id": id, "rehearsal": rehearsal })).await
 }
 
+#[tauri::command]
+pub fn swarm_tasks(app: tauri::AppHandle, agent_id: String, run_id: String) -> Result<Vec<crate::agents::swarm::Task>, String> {
+    Ok(crate::agents::swarm::read(&root(&app)?, &agent_id, &run_id))
+}
+
+#[tauri::command]
+pub async fn team_flow(app: tauri::AppHandle, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    dispatch(app, "team_flow", request).await
+}
+
+#[tauri::command]
+pub async fn team_chat(app: tauri::AppHandle, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    dispatch(app, "team_chat", request).await
+}
+
+#[tauri::command]
+pub async fn team_mission(app: tauri::AppHandle, id: String, objective: String) -> Result<RunRecord, String> {
+    dispatch(app, "team_mission", json!({ "id": id, "objective": objective })).await
+}
+
 /// Stops every run of the project's agents.
 #[tauri::command]
 pub async fn project_stop(app: tauri::AppHandle, id: String) -> Result<(), String> {

@@ -8,6 +8,7 @@
     improveProject,
     projectRuns,
     projectStats,
+    startTeamMission,
     projectVersions,
     removeBoardEntry,
     type AgentSpec,
@@ -21,26 +22,47 @@
   import type { MessageKey } from "$lib/i18n/translate";
   import { agentsStore } from "./agents-store.svelte";
   import { aiEngine } from "./ai-engine.svelte";
-  import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
+  import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
+  import FlowPanel from "./FlowPanel.svelte";
+  import type { Plan } from "./team-plan";
+  import TeamChat from "./TeamChat.svelte";
+  import MissionFlow from "./MissionFlow.svelte";
+  import { memberDisplay } from "./team-display";
   import ProjectGraph from "./ProjectGraph.svelte";
 
   let { projectId }: { projectId: string } = $props();
 
   const project = $derived(agentsStore.project(projectId));
   const agents = $derived(agentsStore.agentsOf(projectId));
+  const isTeam = $derived(project?.isolated && !project.orchestrationId && !project.kanbanId);
+  const entry = $derived(agents.find((agent) => agent.id === project?.entryAgentId));
+  let objective = $state("");
+  let starting = $state(false);
   const anyRunning = $derived(agents.some((agent) => agentsStore.isRunning(agent.id)));
   const allPaused = $derived(agents.length > 0 && agents.every((agent) => !agent.enabled));
 
-  type Tab = "overview" | "activity" | "board" | "improve" | "versions";
+  let missionId = $state("");
+  let selectedFlow = $state("");
+  let prepared = $state<Plan | undefined>();
+  let chatDraft = $state("");
+  function openFlow(id: string, plan?: Plan) {
+    selectedFlow = id;
+    prepared = plan;
+    tab = "flows";
+  }
+  type Tab = "flows" | "chat" | "missions" | "overview" | "activity" | "board" | "improve" | "versions";
   const TABS: { id: Tab; label: MessageKey }[] = [
+    { id: "chat", label: "agents.teams.conversation" },
     { id: "overview", label: "agents.projects.view.tabs.overview" },
+    { id: "flows", label: "agents.teams.flow.title" },
+    { id: "missions", label: "agents.teams.missions" },
     { id: "activity", label: "agents.projects.view.tabs.activity" },
     { id: "board", label: "agents.projects.view.tabs.board" },
     { id: "improve", label: "agents.projects.view.tabs.improve" },
     { id: "versions", label: "agents.projects.view.tabs.versions" },
   ];
-  let tab = $state<Tab>("overview");
+  let tab = $derived<Tab>(isTeam ? "chat" : "overview");
   let error = $state("");
 
   let stats = $state<ProjectStats | null>(null);
@@ -53,7 +75,7 @@
   // saves of them: reloaded on either.
   const signature = $derived(
     JSON.stringify([
-      agents.map((agent) => [agent.id, agent.updatedAt, agentsStore.lastRun[agent.id]?.status ?? ""]),
+      agents.map((agent) => [agent.id, agent.updatedAt, agentsStore.lastRun[agent.id]?.id, agentsStore.lastRun[agent.id]?.status ?? ""]),
       project?.updatedAt,
     ]),
   );
@@ -80,15 +102,6 @@
     }
   });
 
-  function toneColor(tone: AgentTone): string {
-    const c = themeStore.current.colors;
-    if (tone === "running") return c.blue;
-    if (tone === "success") return c.green;
-    if (tone === "error") return c.red;
-    if (tone === "paused") return c.yellow;
-    return c.brightBlack;
-  }
-
   function statusColor(status: RunRecord["status"]): string {
     const c = themeStore.current.colors;
     if (status === "running") return c.blue;
@@ -96,11 +109,6 @@
     if (status === "stopped") return c.brightBlack;
     return c.red;
   }
-
-  const agentColor = (id: string) => {
-    const agent = agents.find((candidate) => candidate.id === id);
-    return agent ? toneColor(agentState(agent, agentsStore.lastRun[id] ?? null).tone) : toneColor("idle");
-  };
 
   const nameOf = (id: string) => agentsStore.agents.find((agent) => agent.id === id);
 
@@ -126,6 +134,18 @@
       const started = await agentsStore.runProject(projectId, rehearsal);
       workspaceStore.openAgentRun(started.agentId, started.id, nameOf(started.agentId)?.name ?? "");
     });
+  }
+
+  async function launchMission() {
+    if (!isTeam || !entry || !objective.trim() || starting || agentsStore.isRunning(entry.id)) return;
+    starting = true;
+    await act(async () => {
+      const started = await startTeamMission(projectId, objective.trim());
+      objective = "";
+      missionId = started.id;
+      tab = "missions";
+    });
+    starting = false;
   }
 
   function newAgent() {
@@ -225,8 +245,8 @@
         <button class="button" title={t("agents.projects.view.rehearseHint")} disabled={!project.entryAgentId} onclick={() => void run(true)}>
           🎭 {t("agents.projects.view.rehearse")}
         </button>
-        <button class="button primary" disabled={!project.entryAgentId} onclick={() => void run(false)}>
-          ▶ {t("agents.projects.view.run")}
+        <button class="button" class:primary={!isTeam} disabled={!project.entryAgentId} onclick={() => void run(false)}>
+          ▶ {isTeam ? t("agents.teams.usual") : t("agents.projects.view.run")}
         </button>
         <button
           class="button"
@@ -241,13 +261,44 @@
     {#if error}<p class="error">{error}</p>{/if}
 
     <nav class="tabs">
-      {#each TABS as item (item.id)}
+      {#each TABS.filter((item) => isTeam || (item.id !== "flows" && item.id !== "missions" && item.id !== "chat")) as item (item.id)}
         <button class="tab" class:current={tab === item.id} onclick={() => (tab = item.id)}>{t(item.label)}</button>
       {/each}
     </nav>
 
     <div class="body">
       {#if tab === "overview"}
+        {#if isTeam}
+          <form class="mission" onsubmit={(event) => { event.preventDefault(); void launchMission(); }}>
+            <label for={"mission-" + projectId}>{t("agents.teams.mission")}</label>
+            <textarea
+              id={"mission-" + projectId}
+              bind:value={objective}
+              disabled={starting}
+              rows="3"
+              placeholder={t("agents.teams.placeholder")}
+            ></textarea>
+            {#if agents.some((agent) => agent.id !== entry?.id && !agent.enabled)}
+              <span class="small warning">{t("agents.teams.paused")}</span>
+            {/if}
+            <div class="mission-actions">
+              <span class="muted small">
+                {#if !entry}
+                  {t("agents.teams.missing")}
+                {:else if agentsStore.isRunning(entry.id)}
+                  {t("agents.teams.busy")}
+                {:else}
+                  {t("agents.teams.hint", { name: entry.name })}
+                {/if}
+              </span>
+              <button type="button" class="button" onclick={()=>openFlow("")}>{t("agents.teams.flow.ready")}</button>
+              <button class="button primary" type="submit"
+                disabled={starting || !objective.trim() || !entry || agentsStore.isRunning(entry.id)}>
+                {t("agents.teams.start")}
+              </button>
+            </div>
+          </form>
+        {/if}
         {#if stats}
           <div class="stats">
             <span>
@@ -262,22 +313,39 @@
         {#if agents.length === 0}
           <p class="muted">{t("agents.projects.view.empty")}</p>
         {:else}
-          <ProjectGraph {agents} entryId={project.entryAgentId} colorOf={agentColor} onselect={openAgent} />
+          <ProjectGraph {agents} entryId={project.entryAgentId} runs={agentsStore.lastRun} onselect={openAgent} />
           {#each projectWarnings(project, agents) as warning (warning.key + JSON.stringify(warning.params ?? {}))}
             <p class={warning.serious ? "warning" : "note"}>{warning.serious ? "⚠" : "ℹ"} {t(warning.key, warning.params)}</p>
           {/each}
           <div class="agent-list">
             {#each agents as agent (agent.id)}
-              {@const state = agentState(agent, agentsStore.lastRun[agent.id] ?? null)}
+              {@const run = agentsStore.lastRun[agent.id]}
+              {@const signal = memberDisplay(agent, run)}
+              {@const state = agentState(agent, run ?? null)}
               <button class="agent-row" onclick={() => openAgent(agent.id)}>
-                <span class="dot" style="background:{toneColor(state.tone)}"></span>
+                <span class="dot" style="background:{signal.color}"></span>
                 <span class="agent-name">{agent.icon || "🤖"} {agent.name}</span>
-                <span class="muted small">{t(state.key, state.params)}</span>
+                <span class="muted small">{signal.waiting ? signal.detail : t(state.key, state.params)}</span>
               </button>
             {/each}
           </div>
         {/if}
         <button class="button add" onclick={newAgent}>+ {t("agents.projects.newAgentHere")}</button>
+      {:else if tab === "flows" && isTeam}
+        {#key projectId}<FlowPanel {projectId} {agents} entryId={project.entryAgentId} initialGoal={objective} initialPlan={prepared} initialId={selectedFlow}
+          onStarted={(id)=>{
+            if (prepared && prepared.goal === chatDraft.trim()) chatDraft = "";
+            selectedFlow = id;
+            prepared = undefined;
+          }}/>{/key}
+      {:else if tab === "chat" && isTeam}
+        {#key projectId}
+          <TeamChat {projectId} {agents} {signature} entryId={project.entryAgentId} bind:draft={chatDraft}
+            {openFlow} openMission={(id) => { missionId = id; tab = "missions"; }} />
+        {/key}
+      {:else if tab === "missions" && isTeam}
+        <MissionFlow swarm={!!project.swarm} {projectId} {agents} {signature} bind:missionId
+          reuse={(text) => { objective = text; tab = "overview"; }} />
       {:else if tab === "activity"}
         {#each runs as item (item.id)}
           {@const agent = nameOf(item.agentId)}
@@ -286,8 +354,11 @@
             <span class="dot" style="background:{statusColor(item.status)}"></span>
             <span class="agent-name">{agent?.icon ?? "🤖"} {agent?.name ?? t("agents.run.deleted")}</span>
             <span class="muted small">
-              {t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
+              {item.chat?.teamId === projectId ? t("agents.teams.chat") : item.mission?.teamId === projectId ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}{#if item.rehearsal}{" · "}{t("agents.run.rehearsal")}{/if}
             </span>
+            {#if item.mission?.teamId === projectId}
+              <span class="grow" title={item.mission.objective}>{item.mission.objective}</span>
+            {/if}
             <span class="muted small right">
               {t(age.key, age.params)}{#if item.endedAt}{" · "}{formatDuration(item.endedAt - item.startedAt)}{/if}{#if item.costUsd != null}{" · "}US$ {item.costUsd.toFixed(2)}{/if}
             </span>
@@ -430,6 +501,8 @@
   }
 
   .tabs {
+    overflow-x: auto;
+    flex-shrink: 0;
     display: flex;
     gap: 2px;
     padding: 0 12px;
@@ -458,6 +531,44 @@
     overflow-y: auto;
     padding: 14px 16px 24px;
     scrollbar-width: thin;
+  }
+
+  .mission {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    margin-bottom: 14px;
+    border: 1px solid var(--tabbar-border, #2a2a2a);
+    border-radius: 8px;
+  }
+
+  .mission label {
+    font-weight: 600;
+  }
+
+  .mission textarea {
+    padding: 8px;
+    resize: vertical;
+    color: inherit;
+    font: inherit;
+    background: var(--titlebar-hover-bg, rgba(127, 127, 127, 0.08));
+    border: 1px solid transparent;
+    border-radius: 5px;
+  }
+
+  .mission textarea:focus {
+    outline: 1px solid var(--pane-active-border, #3a6df0);
+  }
+
+  .mission-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mission-actions button {
+    flex-shrink: 0;
   }
 
   .stats {

@@ -76,6 +76,13 @@ pub fn take(dir: &Path, keep: impl Fn(&str) -> bool) -> HashMap<String, Vec<Requ
         if keep(&request.agent_id) {
             continue;
         }
+        // Never merge messages from different missions or mix them with a Git event.
+        if let Some(batch) = merged.get(&request.agent_id) {
+            let conversation = |r: &Request| r.link.as_ref().map(|l| l.conversation_id.clone());
+            if batch.first().is_some_and(|first| conversation(first) != conversation(&request)) {
+                continue;
+            }
+        }
         let _ = fs::remove_file(&path);
         merged.entry(request.agent_id.clone()).or_default().push(request);
     }
@@ -112,6 +119,21 @@ mod tests {
 
     fn request(id: &str, context: &str) -> Request {
         Request { agent_id: id.into(), context: context.into(), trigger: None, link: None }
+    }
+
+    #[test]
+    fn overlapping_missions_stay_separate() {
+        let dir = temp("missions");
+        for id in ["first", "second"] {
+            let mut r = request("a", id);
+            r.link = Some(RunLink { conversation_id: id.into(), ..Default::default() });
+            push(&dir, &r).unwrap();
+        }
+        let first = take(&dir, |_| false);
+        let second = take(&dir, |_| false);
+        assert_eq!(first["a"].len(), 1);
+        assert_ne!(first["a"][0].context, second["a"][0].context);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

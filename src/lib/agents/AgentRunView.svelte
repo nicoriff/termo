@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import {
+    startTeamMission,
     agentConversation,
     agentRunLog,
     agentRuns,
@@ -156,8 +157,10 @@
     if (!agent) return;
     error = "";
     try {
-      const started = await agentsStore.run(agent);
-      workspaceStore.openAgentRun(agentId, started.id, agent.name);
+      const started = run?.mission
+        ? await startTeamMission(run.mission.teamId, run.mission.objective)
+        : await agentsStore.run(agent);
+      workspaceStore.openAgentRun(started.agentId, started.id, agentNamed(started.agentId)?.name ?? "");
     } catch (reason) {
       error = String(reason);
     }
@@ -174,7 +177,7 @@
   const elapsed = $derived(run ? (run.endedAt ?? agentsStore.now) - run.startedAt : 0);
 
   /** What this run is waiting on the user for. */
-  const question = $derived(agentsStore.questions.find((candidate) => candidate.runId === runId) ?? null);
+  const question = $derived(agentsStore.questions.find((candidate) => !candidate.folder && candidate.runId === runId) ?? null);
   const waitsUntil = $derived(
     question ? new Date(question.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
   );
@@ -210,7 +213,7 @@
         <span class="dot" style="background:{statusColor(item.status)}"></span>
         <span class="history-text">
           <span>{t(age.key, age.params)}</span>
-          <span class="history-sub">{t(TRIGGER_KEYS[item.trigger])}</span>
+          <span class="history-sub">{item.chat ? t("agents.teams.chat") : item.mission ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}</span>
         </span>
       </button>
     {:else}
@@ -230,7 +233,7 @@
           <span class="dot" style="background:{statusColor(item.status)}"></span>
           <span class="history-text">
             <span>{other?.icon ?? "🤖"} {other?.name ?? t("agents.run.deleted")}</span>
-            <span class="history-sub">{t(TRIGGER_KEYS[item.trigger])}</span>
+            <span class="history-sub">{item.chat ? t("agents.teams.chat") : item.mission ? t("agents.teams.label") : t(TRIGGER_KEYS[item.trigger])}</span>
           </span>
         </button>
       {/each}
@@ -249,6 +252,12 @@
             {#if run.costUsd != null}· US$ {run.costUsd.toFixed(2)}{/if}
             {#if run.rehearsal}<span class="rehearsal-badge">{t("agents.run.rehearsal")}</span>{/if}
           </span>
+          {#if run.chat}
+            <span class="mission-objective" title={run.chat.message}>{t("agents.teams.chat")} · {run.chat.message}</span>
+          {/if}
+          {#if run.mission}
+            <span class="mission-objective" title={run.mission.objective}>{t("agents.teams.label")} · {run.mission.objective}</span>
+          {/if}
           {#if run.link}
             {@const link = run.link}
             <button
@@ -265,7 +274,7 @@
       </div>
       {#if run?.status === "running"}
         <button class="run-button" onclick={() => void agentsStore.stop(agentId)}>{t("agents.actions.stop")}</button>
-      {:else if agent}
+      {:else if agent && run && !run.chat}
         <button class="run-button primary" onclick={() => void runAgain()}>{t("agents.actions.runAgain")}</button>
       {/if}
     </header>
@@ -481,6 +490,13 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .mission-objective {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
   }
 
   .run-name {

@@ -17,5 +17,6 @@ export const SIDE_PANEL_SECTIONS: Record<SidePanelId, SidePanelSection> = {
   harness: { load: surfaces.loadHarnessPanel, title: "harness.title", close: "harness.close" },
   tabGroups: { load: surfaces.loadTabGroupsPanel, title: "tabGroups.title", close: "tabGroups.closePanel" },
   kanban: { load: surfaces.loadKanbanSidebar, title: "kanban.title", close: "kanban.closePanel" },
+  teams: { load: surfaces.loadTeamsSidebar, title: "agents.teams.title", close: "agents.teams.close" },
   agents: { load: surfaces.loadAgentsSidebar, title: "agents.title", close: "agents.close" },
 };

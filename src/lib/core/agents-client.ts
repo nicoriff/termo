@@ -100,6 +100,8 @@ export interface RunLink {
 }
 
 export interface RunRecord {
+  mission?: { teamId: string; objective: string; fromConsole?: boolean };
+  chat?: { teamId: string; batch: string; message: string; broadcast: boolean };
   id: string;
   agentId: string;
   trigger: RunTrigger;
@@ -173,6 +175,8 @@ export interface Project {
   workDir: string;
   /** A team: its agents only talk among themselves and share its own board. */
   isolated: boolean;
+  consoleMissions?: boolean;
+  swarm?: boolean;
   /** The agent "Run project" starts. */
   entryAgentId: string;
   limits: { maxRunsPerDay: number };
@@ -240,6 +244,30 @@ export function moveAgent(agentId: string, projectId: string): Promise<AgentSpec
 
 export function setProjectEnabled(id: string, enabled: boolean): Promise<AgentSpec[]> {
   return invoke("project_set_enabled", { id, enabled });
+}
+
+export interface ChatDelivery {
+  agentId: string;
+  run: RunRecord | null;
+  error: string | null;
+}
+
+export function askTeam(team: string, member: string, message: string): Promise<ChatDelivery[]> {
+  return invoke("team_chat", { request: { team, member, message } });
+}
+
+export interface SwarmTask {
+  title: string;
+  agentId: string | null;
+  result: string | null;
+}
+
+export function swarmTasks(agentId: string, runId: string): Promise<SwarmTask[]> {
+  return invoke("swarm_tasks", { agentId, runId });
+}
+
+export function startTeamMission(id: string, objective: string): Promise<RunRecord> {
+  return invoke("team_mission", { id, objective });
 }
 
 /** Starts the project's entry agent; a rehearsal only looks, all the way down. */
@@ -561,6 +589,7 @@ export function onAgentRunEvent(
 /** Something a run asked the user and is waiting on (mirrors
  * src-tauri/src/agents/run_questions.rs). */
 export interface RunQuestion {
+  folder?: { path: string; reason: string; agentName: string; engine: AgentEngine; teamId: string };
   id: string;
   agentId: string;
   runId: string;
@@ -572,6 +601,11 @@ export interface RunQuestion {
   askedAt: number;
   /** When it stops waiting and the agent decides alone. */
   expiresAt: number;
+}
+
+/** Folder access requires a distinct desktop decision, never a free-form answer. */
+export function decideAgentFolder(questionId: string, allow: boolean): Promise<boolean> {
+  return invoke("agent_decide_folder", { questionId, allow });
 }
 
 /** The questions waiting on the user now. */

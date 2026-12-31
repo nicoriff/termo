@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSpec, RunRecord } from "$lib/core/agents-client";
+import { missionTree } from "./mission-tree";
 import { newAgentSpec } from "./agent-spec";
 import {
   estimatedRunsPerDay,
@@ -33,6 +34,34 @@ function run(status: RunRecord["status"]): RunRecord {
     rehearsal: false,
   };
 }
+
+describe("mission flow", () => {
+  const root = { ...run("success"), mission: { teamId: "team", objective: "review" } };
+  const child = (id: string, startedAt: number, parentRunId = root.id): RunRecord => ({
+    ...run("running"), id, startedAt, agentId: "peer", trigger: "agent",
+    link: { conversationId: root.id, parentRunId, parentAgentId: "a", path: ["a"], rehearsal: false },
+  });
+
+  it("keeps repeated consultations distinct, ordered and scoped to one mission", () => {
+    const one = child("one", 1);
+    const two = child("two", 2);
+    const other = child("other", 3);
+    other.link!.conversationId = "unrelated";
+    const flow = missionTree(root, [two, one], [other, { ...one, status: "success" }])!;
+    expect(flow.root.children.map((node) => node.run.id)).toEqual(["one", "two"]);
+    expect(flow.count).toBe(3);
+    expect(flow.active).toBe(1);
+  });
+
+  it("shows a nested handoff and never reopens completed work from stale events", () => {
+    const one = child("one", 1);
+    const two = child("two", 2, "one");
+    const flow = missionTree(root, [{ ...one, status: "success" }, two], [one])!;
+    expect(flow.root.children[0].children[0].run.id).toBe("two");
+    expect(flow.active).toBe(1);
+    expect(missionTree(undefined, [one], [])).toBeNull();
+  });
+});
 
 describe("projectTone", () => {
   it("says running before failing before paused", () => {

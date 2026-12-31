@@ -118,6 +118,7 @@ pub fn start(hub: Hub, runner: Arc<Runner>) {
             }
             let agents = store::list_in(&root);
             let now = store::now_millis();
+            super::flow::tick(&hub, &runner, &agents);
 
             reconcile_watchers(&agents, &mut watchers, &changed);
 

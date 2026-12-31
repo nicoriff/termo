@@ -80,6 +80,12 @@ struct ProjectDelete {
 }
 
 #[derive(Deserialize)]
+struct TeamMission {
+    id: String,
+    objective: String,
+}
+
+#[derive(Deserialize)]
 struct ProjectRun {
     id: String,
     rehearsal: bool,
@@ -190,6 +196,11 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
             reply(agents.runner.start(&agents.hub, &spec, trigger, context.as_deref())?)
         }
         "agent_questions" => reply(run_questions::pending()),
+        "agent_decide_folder" => {
+            let id = value["question_id"].as_str().ok_or("question_id")?;
+            let allow = value["allow"].as_bool().ok_or("allow")?;
+            reply(super::folder_access::decide(&agents.hub, id, allow))
+        }
         "agent_answer_question" => {
             let Answer { question_id, answer } = args(value)?;
             reply(run_questions::answer(&agents.hub, &question_id, &answer))
@@ -208,6 +219,16 @@ pub fn call(agents: &Agents, name: &str, value: Value) -> Result<Value, String> 
         "project_delete" => {
             let ProjectDelete { id, delete_agents } = args(value)?;
             reply(project_delete(agents, &id, delete_agents)?)
+        }
+        "team_flow" => super::flow::command(&agents.hub, &agents.runner, value),
+        "team_chat" => {
+            let request: super::team_chat::Request = args(value)?;
+            reply(super::team_chat::send(agents, request, false)?)
+        }
+        "team_mission" => {
+            let TeamMission { id, objective } = args(value)?;
+            let entry = projects::mission_entry(root, &id, &objective)?;
+            reply(agents.runner.start_mission(&agents.hub, &entry, false)?)
         }
         "project_run" => {
             let ProjectRun { id, rehearsal } = args(value)?;

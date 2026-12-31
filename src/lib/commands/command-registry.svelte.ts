@@ -163,6 +163,18 @@ export function buildCommands(): Command[] {
         run: () => agentsStore.toggleSection("local"),
       },
       {
+        id: "teams.toggle",
+        group: "agents",
+        label: agentsStore.teamsOpen ? t("commands.hideTeams") : t("commands.showTeams"),
+        run: () => agentsStore.toggleTeams(),
+      },
+      {
+        id: "teams.new",
+        group: "agents",
+        label: t("agents.teams.create"),
+        run: () => uiState.openProjectDialog(null, true),
+      },
+      {
         id: "agents.toggleOrchestration",
         group: "agents",
         label: sectionOpen("orchestration") ? t("commands.hideOrchestration") : t("commands.showOrchestration"),

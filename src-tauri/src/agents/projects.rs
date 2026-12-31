@@ -42,6 +42,8 @@ pub struct Project {
     pub work_dir: String,
     /// A team: its agents only talk among themselves and share its own board.
     pub isolated: bool,
+    pub console_missions: bool,
+    pub swarm: bool,
     /// The agent "Run project" starts.
     pub entry_agent_id: String,
     pub limits: ProjectLimits,
@@ -65,7 +67,7 @@ fn project_dir(root: &Path, id: &str) -> anyhow::Result<PathBuf> {
     Ok(projects_dir(root).join(id))
 }
 
-fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
+pub(super) fn write_atomic(path: &Path, text: &str) -> anyhow::Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, text)?;
     fs::rename(&tmp, path)?;
@@ -91,6 +93,10 @@ pub fn get_in(root: &Path, id: &str) -> Option<Project> {
 }
 
 pub fn save_in(root: &Path, mut project: Project) -> anyhow::Result<Vec<Project>> {
+    if !project.isolated {
+        project.console_missions = false;
+        project.swarm = false;
+    }
     let dir = project_dir(root, &project.id)?;
     fs::create_dir_all(&dir)?;
     let now = now_seconds();
@@ -157,6 +163,22 @@ fn today_start_ms(now_ms: i64) -> i64 {
         .and_then(|now| now.date_naive().and_hms_opt(0, 0, 0))
         .and_then(|midnight| Local.from_local_datetime(&midnight).earliest())
         .map_or(now_ms, |midnight| midnight.timestamp_millis())
+}
+
+/// Override only this invocation's task. Keep the entry agent's instructions,
+/// contacts and permissions, and never write the override to its spec.
+pub fn mission_entry(root: &Path, id: &str, objective: &str) -> Result<AgentSpec, String> {
+    let project = get_in(root, id)
+        .filter(|p| p.isolated && p.orchestration_id.is_empty() && p.kanban_id.is_empty())
+        .ok_or_else(|| tr(Msg::ProjectNotFound))?;
+    let mut entry = store::get_in(root, &project.entry_agent_id)
+        .filter(|agent| agent.project_id == id)
+        .ok_or_else(|| tr(Msg::ProjectNoEntry))?;
+    if objective.trim().is_empty() {
+        return Err(tr(Msg::AgentTaskMissing));
+    }
+    entry.task = objective.trim().to_owned();
+    Ok(entry)
 }
 
 /// Every run of the project's agents, newest first.
@@ -346,8 +368,32 @@ mod tests {
             cost_usd: Some(cost),
             link: None,
             rehearsal: false,
+            chat: None,
+            mission: None,
             failure: None,
         }
+    }
+
+    #[test]
+    fn missions_reuse_the_entry_without_changing_its_defaults() {
+        let root = temp_root("missions");
+        let mut team = Project { isolated: true, entry_agent_id: "lead".into(), ..project("team", "Team") };
+        save_in(&root, team.clone()).unwrap();
+        let mut lead = agent("lead", "team");
+        lead.task = "default".into();
+        lead.instructions = "coordinate".into();
+        store::save_in(&root, lead).unwrap();
+        for goal in ["review", "implement"] {
+            let entry = mission_entry(&root, "team", goal).unwrap();
+            assert_eq!(entry.task, goal);
+            assert_eq!(entry.instructions, "coordinate");
+        }
+        assert_eq!(store::get_in(&root, "lead").unwrap().task, "default");
+        assert!(mission_entry(&root, "team", " ").is_err());
+        team.isolated = false;
+        save_in(&root, team).unwrap();
+        assert!(mission_entry(&root, "team", "review").is_err());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

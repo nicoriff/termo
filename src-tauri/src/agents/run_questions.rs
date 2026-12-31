@@ -35,6 +35,8 @@ pub struct RunQuestion {
     pub id: String,
     pub agent_id: String,
     pub run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<super::folder_access::FolderPrompt>,
     pub question: String,
     /// Answers it suggests; the user may write another.
     pub options: Vec<String>,
@@ -71,12 +73,14 @@ pub fn wait_for(started_at: i64, timeout_min: u32, now: i64) -> Option<Duration>
 
 /// The questions waiting on the user now.
 pub fn pending() -> Vec<RunQuestion> {
-    questions().lock().unwrap().iter().filter(|question| question.state == QuestionState::Pending).cloned().collect()
+    let mut list: Vec<_> = questions().lock().unwrap().iter().filter(|question| question.state == QuestionState::Pending).cloned().collect();
+    list.extend(super::folder_access::pending());
+    list
 }
 
 /// The question a run is waiting on, if any.
 pub fn pending_of(run_id: &str) -> Option<RunQuestion> {
-    pending().into_iter().find(|question| question.run_id == run_id)
+    questions().lock().unwrap().iter().find(|q| q.run_id == run_id && q.state == QuestionState::Pending).cloned()
 }
 
 fn settle(question_id: &str, state: QuestionState, answer: &str) -> Option<RunQuestion> {
@@ -102,7 +106,7 @@ pub fn answer(hub: &Hub, question_id: &str, answer: &str) -> bool {
     }
 }
 
-fn log(hub: &Hub, root: &Path, question: &RunQuestion, kind: EventKind, text: &str) {
+pub(super) fn log(hub: &Hub, root: &Path, question: &RunQuestion, kind: EventKind, text: &str) {
     let event = RunEvent { kind, text: text.to_string(), at: now_millis(), ..RunEvent::default() };
     runner::log_step(hub, root, &question.agent_id, &question.run_id, event);
 }

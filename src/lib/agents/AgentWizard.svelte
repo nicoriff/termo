@@ -457,7 +457,7 @@
       if (!target.github && installed(spec.engine)) rememberAgentEngine(spec.engine);
       const unused = [...new Set([...savedSecrets, ...addedSecrets])].filter((name) => !spec.secrets.includes(name));
       void forgetAgentSecrets(spec.id, unused).catch(() => {});
-      agentsStore.setOpen(true);
+      agentsStore.showForProject(spec.projectId);
       uiState.closeAgentWizard();
     } catch (reason) {
       saveError = String(reason);
