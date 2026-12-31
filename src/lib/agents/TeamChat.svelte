@@ -5,6 +5,7 @@
   import { t, type MessageKey } from "$lib/i18n/i18n.svelte";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { agentsStore } from "./agents-store.svelte";
+  import { runDisplay } from "./team-display";
   import { renderMarkdownLite } from "./markdown-lite";
   import { strategies, type Plan, type Strategy } from "./team-plan";
   import LiveTeamFlow from "./LiveTeamFlow.svelte";
@@ -180,12 +181,13 @@
         </section>
       {:else}
         {#each item.kind==="mission"?[item.root]:item.batch as run (run.id)}
-          <div class="bubble">
+          {@const signal = runDisplay(run)}
+          <div class="bubble" class:team-signal={run.status === "running"} data-tone={signal.tone} style:--signal={signal.color}>
             <button class="author" onclick={() => workspaceStore.openAgentRun(run.agentId,run.id,name(run.agentId))}>
               {member(run.agentId)?.icon ?? ""} {name(run.agentId)} ↗
             </button>
             {#if run.status === "running"}
-              <span>{run.activity || t("agents.teams.waiting")}</span>
+              <span class="signal-text">{signal.detail}</span>
             {:else}
               {#if run.status !== "success" || !run.summary}<small>{t("agents.teams.incomplete")}</small>{/if}
               <div>{@html renderMarkdownLite(run.summary)}</div>
@@ -293,6 +295,7 @@
   .actions { flex-wrap:nowrap; justify-content:space-between; }
   .history { flex:1; min-height:116px; overflow:auto; scrollbar-width:thin; }
   .bubble { width:fit-content; max-width:90%; border-radius:10px; background:#8881; padding:10px 14px; margin-bottom:12px; overflow-wrap:anywhere; line-height:1.55; }
+  .bubble.team-signal { margin: 6px 7px 12px; background: color-mix(in srgb, var(--signal) 14%, var(--signal-base)); }
   .mine { margin-left:auto; background:color-mix(in srgb,var(--accent) 17%,transparent); }
   .text { white-space:pre-wrap; }
   small { opacity:.78; }

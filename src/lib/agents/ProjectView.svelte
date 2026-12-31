@@ -22,12 +22,13 @@
   import type { MessageKey } from "$lib/i18n/translate";
   import { agentsStore } from "./agents-store.svelte";
   import { aiEngine } from "./ai-engine.svelte";
-  import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec, type AgentTone } from "./agent-spec";
+  import { AUTONOMY_TITLE_KEYS, TRIGGER_KEYS, agentState, ago, formatDuration, newAgentSpec } from "./agent-spec";
   import { projectWarnings } from "./project-spec";
   import FlowPanel from "./FlowPanel.svelte";
   import type { Plan } from "./team-plan";
   import TeamChat from "./TeamChat.svelte";
   import MissionFlow from "./MissionFlow.svelte";
+  import { memberDisplay } from "./team-display";
   import ProjectGraph from "./ProjectGraph.svelte";
 
   let { projectId }: { projectId: string } = $props();
@@ -101,15 +102,6 @@
     }
   });
 
-  function toneColor(tone: AgentTone): string {
-    const c = themeStore.current.colors;
-    if (tone === "running") return c.blue;
-    if (tone === "success") return c.green;
-    if (tone === "error") return c.red;
-    if (tone === "paused") return c.yellow;
-    return c.brightBlack;
-  }
-
   function statusColor(status: RunRecord["status"]): string {
     const c = themeStore.current.colors;
     if (status === "running") return c.blue;
@@ -117,11 +109,6 @@
     if (status === "stopped") return c.brightBlack;
     return c.red;
   }
-
-  const agentColor = (id: string) => {
-    const agent = agents.find((candidate) => candidate.id === id);
-    return agent ? toneColor(agentState(agent, agentsStore.lastRun[id] ?? null).tone) : toneColor("idle");
-  };
 
   const nameOf = (id: string) => agentsStore.agents.find((agent) => agent.id === id);
 
@@ -326,17 +313,19 @@
         {#if agents.length === 0}
           <p class="muted">{t("agents.projects.view.empty")}</p>
         {:else}
-          <ProjectGraph {agents} entryId={project.entryAgentId} colorOf={agentColor} onselect={openAgent} />
+          <ProjectGraph {agents} entryId={project.entryAgentId} runs={agentsStore.lastRun} onselect={openAgent} />
           {#each projectWarnings(project, agents) as warning (warning.key + JSON.stringify(warning.params ?? {}))}
             <p class={warning.serious ? "warning" : "note"}>{warning.serious ? "⚠" : "ℹ"} {t(warning.key, warning.params)}</p>
           {/each}
           <div class="agent-list">
             {#each agents as agent (agent.id)}
-              {@const state = agentState(agent, agentsStore.lastRun[agent.id] ?? null)}
+              {@const run = agentsStore.lastRun[agent.id]}
+              {@const signal = memberDisplay(agent, run)}
+              {@const state = agentState(agent, run ?? null)}
               <button class="agent-row" onclick={() => openAgent(agent.id)}>
-                <span class="dot" style="background:{toneColor(state.tone)}"></span>
+                <span class="dot" style="background:{signal.color}"></span>
                 <span class="agent-name">{agent.icon || "🤖"} {agent.name}</span>
-                <span class="muted small">{t(state.key, state.params)}</span>
+                <span class="muted small">{signal.waiting ? signal.detail : t(state.key, state.params)}</span>
               </button>
             {/each}
           </div>

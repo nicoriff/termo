@@ -2328,6 +2328,7 @@ export const es = {
       },
     },
     teams: {
+      waitingPermission: "Esperando permiso",
       folderAccess: {
         title: "Solicitud de lectura",
         path: "Carpeta solicitada",

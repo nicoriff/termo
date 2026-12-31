@@ -2329,6 +2329,7 @@ export const en: Messages = {
       },
     },
     teams: {
+      waitingPermission: "Waiting for permission",
       folderAccess: {
         title: "Read access request",
         path: "Requested folder",

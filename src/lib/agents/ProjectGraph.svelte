@@ -1,21 +1,24 @@
 <script lang="ts">
-  import type { AgentSpec } from "$lib/core/agents-client";
+  import type { AgentSpec, RunRecord } from "$lib/core/agents-client";
   import { t } from "$lib/i18n/i18n.svelte";
   import { AUTONOMY_TITLE_KEYS } from "./agent-spec";
+  import TeamNode from "./TeamNode.svelte";
+  import { activeEdge } from "./team-activity";
+  import { memberDisplay, runDisplay } from "./team-display";
   import { GRAPH, layoutGraph } from "./project-spec";
 
   let {
     agents,
     entryId,
     selected = null,
-    colorOf = null,
+    runs,
     onselect,
   }: {
     agents: AgentSpec[];
     entryId: string;
     selected?: string | null;
-    /** A status color per agent, for the dot on each node. */
-    colorOf?: ((agentId: string) => string) | null;
+    /** Omitted in the team creation preview. */
+    runs?: Record<string, RunRecord>;
     onselect?: (agentId: string) => void;
   } = $props();
 
@@ -23,12 +26,9 @@
   /** Room above the first row for the entry agent's label. */
   const TOP = 14;
   const uid = crypto.randomUUID().slice(0, 8);
-  const layout = $derived(layoutGraph(agents, entryId));
+  const size = $derived(runs ? { ...GRAPH, nodeWidth: 184, nodeHeight: 72 } : GRAPH);
+  const layout = $derived(layoutGraph(agents, entryId, size));
   const positions = $derived(new Map(layout.nodes.map((node) => [node.agent.id, node])));
-
-  function short(text: string, max = 18): string {
-    return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-  }
 
   /** From the right edge of one node to the left edge of the other; a
    * connection going back (or down the same column) bows out to the side so
@@ -36,37 +36,41 @@
   function edgePath(fromId: string, toId: string): string {
     const from = positions.get(fromId)!;
     const to = positions.get(toId)!;
-    const y1 = from.y + GRAPH.nodeHeight / 2 + TOP;
-    const y2 = to.y + GRAPH.nodeHeight / 2 + TOP;
+    const y1 = from.y + size.nodeHeight / 2 + TOP;
+    const y2 = to.y + size.nodeHeight / 2 + TOP;
     if (to.x > from.x) {
-      const x1 = from.x + GRAPH.nodeWidth;
+      const x1 = from.x + size.nodeWidth;
       const x2 = to.x - 4;
       const bend = (x2 - x1) / 2;
       return `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
     }
-    const x1 = from.x + GRAPH.nodeWidth;
-    const x2 = to.x + GRAPH.nodeWidth + 4;
+    const x1 = from.x + size.nodeWidth;
+    const x2 = to.x + size.nodeWidth + 4;
     const out = 34;
     return `M${x1},${y1} C${x1 + out},${y1} ${x2 + out},${y2} ${x2},${y2}`;
   }
 </script>
 
-<div class="graph">
+<div class="graph" role="group" aria-label={t("agents.projects.review.graphLabel")}>
+  <div class="canvas" style:width={layout.width + PAD * 2 + 40 + "px"}>
   <svg
     width={layout.width + PAD * 2 + 40}
     height={layout.height + PAD * 2 + TOP}
     viewBox="{-PAD} {-PAD} {layout.width + PAD * 2 + 40} {layout.height + PAD * 2 + TOP}"
-    role="img"
-    aria-label={t("agents.projects.review.graphLabel")}
+    aria-hidden="true"
   >
     <defs>
-      <marker id="arrow-{uid}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-        <path d="M0,0 L8,4 L0,8 z" fill="currentColor" />
+      <marker id="arrow-{uid}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+        <path d="M0,0 L8,4 L0,8 z" fill="currentColor" style="fill: context-stroke" />
       </marker>
     </defs>
     {#each layout.edges as edge (`${edge.from}-${edge.to}-${edge.kind}`)}
+      {@const run = runs?.[edge.to]}
+      {@const link = activeEdge(edge, run) ? runDisplay(run) : undefined}
       <path
-        class="edge {edge.kind}"
+        class="edge {edge.kind} team-wire"
+        data-tone={link?.tone}
+        style:--signal={link?.color}
         d={edgePath(edge.from, edge.to)}
         fill="none"
         stroke="currentColor"
@@ -76,37 +80,28 @@
     {#if layout.looseTop !== null}
       <text class="loose" x="2" y={layout.looseTop + TOP - 8}>{t("agents.projects.review.loose")}</text>
     {/if}
-    {#each layout.nodes as node (node.agent.id)}
-      <!-- A button only when something listens (onselect): the role and the
-           tabindex come and go together. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
-      <g
-        class="node"
-        class:selected={selected === node.agent.id}
-        class:clickable={Boolean(onselect)}
-        class:paused={!node.agent.enabled}
-        transform="translate({node.x},{node.y + TOP})"
-        role={onselect ? "button" : undefined}
-        tabindex={onselect ? 0 : undefined}
-        onclick={() => onselect?.(node.agent.id)}
-        onkeydown={(e) => e.key === "Enter" && onselect?.(node.agent.id)}
-      >
-        <title>{node.agent.name}</title>
-        {#if node.agent.id === entryId}
-          <text class="entry" x="2" y="-5">▶ {t("agents.projects.review.entryBadge")}</text>
-        {/if}
-        <rect width={GRAPH.nodeWidth} height={GRAPH.nodeHeight} rx="7" />
-        <text class="icon" x="12" y={GRAPH.nodeHeight / 2 + 5}>{node.agent.icon || "🤖"}</text>
-        <text class="name" x="34" y={GRAPH.nodeHeight / 2 - 2}>{short(node.agent.name || "…")}</text>
-        <text class="level" x="34" y={GRAPH.nodeHeight / 2 + 12}>
-          {t(AUTONOMY_TITLE_KEYS[node.agent.autonomy])}
-        </text>
-        {#if colorOf}
-          <circle cx={GRAPH.nodeWidth - 10} cy="10" r="4" fill={colorOf(node.agent.id)} />
-        {/if}
-      </g>
-    {/each}
   </svg>
+  {#each layout.nodes as node (node.agent.id)}
+    {@const agent = node.agent}
+    {@const x = node.x + PAD}
+    {@const y = node.y + TOP + PAD}
+    {@const level = t(AUTONOMY_TITLE_KEYS[agent.autonomy])}
+    {@const name = (agent.icon || "🤖") + " " + (agent.name || "…")}
+    {#if agent.id === entryId}
+      <span class="entry" style:left={x+"px"} style:top={y-20+"px"}>▶ {t("agents.projects.review.entryBadge")}</span>
+    {/if}
+    {#if runs}
+      <TeamNode {x} {y} {name} caption={level} display={memberDisplay(agent, runs[agent.id])}
+        onclick={() => onselect?.(agent.id)}/>
+    {:else}
+      <button class="preview" type="button" aria-pressed={selected === agent.id} disabled={!onselect}
+        class:paused={!agent.enabled} title={agent.name} style:left={x+"px"} style:top={y+"px"}
+        style:width={size.nodeWidth+"px"} style:height={size.nodeHeight+"px"} onclick={() => onselect?.(agent.id)}>
+        <span>{name}</span><small>{level}</small>
+      </button>
+    {/if}
+  {/each}
+  </div>
   <div class="legend">
     <span><svg width="26" height="8" aria-hidden="true"><path d="M1,4 H25" stroke="currentColor" /></svg>
       {t("agents.projects.review.legendAfter")}</span
@@ -129,64 +124,34 @@
     overflow: visible;
   }
 
-  .edge {
+  .edge:not([data-tone]) {
     stroke-width: 1.3;
     opacity: 0.55;
   }
 
-  .edge.asks {
+  .edge.asks:not([data-tone]) {
     stroke-dasharray: 5 4;
   }
 
-  .node rect {
-    fill: var(--terminal-bg, rgba(0, 0, 0, 0.25));
-    stroke: var(--tabbar-border, #3a3a3a);
-    stroke-width: 1;
-  }
-
-  .node.clickable {
-    cursor: pointer;
-  }
-
-  .node.clickable:hover rect,
-  .node:focus-visible rect {
-    stroke: var(--pane-active-border, #3a6df0);
-    outline: none;
-  }
-
-  .node:focus {
-    outline: none;
-  }
-
-  .node.selected rect {
-    stroke: var(--pane-active-border, #3a6df0);
-    stroke-width: 2;
-  }
-
-  .node.paused {
-    opacity: 0.75;
-  }
-
-  text {
-    fill: currentColor;
-    font-family: inherit;
-  }
-
-  .icon {
-    font-size: 15px;
-  }
-
-  .name {
+  .canvas { position: relative; }
+  .preview {
+    position: absolute;
+    border-radius: 7px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     font-size: 12px;
-    font-weight: 600;
+    cursor: pointer;
+    background: var(--tabbar-active-bg-solid, #222);
+    border: 1px solid var(--tabbar-border, #444);
+    padding: 4px 10px;
   }
-
-  .level,
-  .loose,
-  .entry {
-    font-size: 10px;
-    opacity: 0.6;
-  }
+  .preview[aria-pressed=true], .preview:hover { outline: 2px solid var(--pane-active-border, #3a6df0); }
+  .preview span, .preview small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview small, .loose, .entry { font-size: 10px; opacity: .75; }
+  .entry { position: absolute; }
+  .loose { fill: currentColor; }
+  .paused { opacity: .75; }
 
   .legend {
     display: flex;

@@ -2,7 +2,7 @@
   import { swarmTasks, type SwarmTask, agentConversation, projectRuns, type AgentSpec, type RunRecord } from "$lib/core/agents-client";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { t } from "$lib/i18n/i18n.svelte";
-  import { themeStore } from "$lib/theme/theme-store.svelte";
+  import { runDisplay } from "./team-display";
   import { agentsStore } from "./agents-store.svelte";
   import { TRIGGER_KEYS, formatDuration } from "./agent-spec";
   import { missionTree, type MissionNode } from "./mission-tree";
@@ -46,12 +46,6 @@
     void refresh(mission.agentId, mission.id);
     return () => { current = false; clearTimeout(timer); };
   });
-  const colors = $derived(themeStore.current.colors);
-  const statuses = {
-    running: "agents.run.status.running", success: "agents.run.status.success",
-    error: "agents.run.status.error", stopped: "agents.run.status.stopped", timedOut: "agents.run.status.timedOut",
-  } as const;
-
   $effect(() => {
     void signature;
     let current = true;
@@ -80,14 +74,19 @@
 {#snippet branch(node: MissionNode)}
   {@const run = node.run}
   {@const member = agents.find((agent) => agent.id === run.agentId)}
-  {@const pending = agentsStore.questionOf(run.agentId)?.runId === run.id}
+  {@const signal = runDisplay(run)}
   {@const active = run.status === "running"}
-  {@const color = pending ? colors.yellow : active ? colors.blue : run.status === "success" ? colors.green : run.status === "stopped" ? colors.brightBlack : colors.red}
-  <li class:active style:--tone={color}>
-    <button onclick={() => workspaceStore.openAgentRun(run.agentId, run.id, member?.name ?? "")}>
+  <li style:--signal={signal.color}>
+    {#if run.link}
+      <svg class="handoff" width="20" height="12" aria-hidden="true">
+        <path class="team-wire" data-tone={signal.tone} d="M0 6 H18"/>
+        <path class="team-wire head" data-tone={signal.tone} d="M13 2 L18 6 L13 10"/>
+      </svg>
+    {/if}
+    <button class="team-signal" data-tone={signal.tone} onclick={() => workspaceStore.openAgentRun(run.agentId, run.id, member?.name ?? "")}>
       <span class="line">
         <strong>{member?.icon} {member?.name ?? t("agents.run.deleted")}</strong>
-        <span class="state">{pending ? t("agents.teams.attention") : t(statuses[run.status])}</span>
+        <span class="state signal-text">{signal.status}</span>
       </span>
       <span class="meta">
         {run.mission ? t("agents.teams.label") : t(TRIGGER_KEYS[run.trigger])}
@@ -95,8 +94,8 @@
         · {formatDuration((run.endedAt ?? agentsStore.now) - run.startedAt)}
         {#if run.costUsd != null} · US$ {run.costUsd.toFixed(2)}{/if}
       </span>
-      {#if active ? run.activity : run.summary}
-        <span class="summary">{active ? run.activity : run.summary}</span>
+      {#if active ? signal.activity : run.summary}
+        <span class="summary" class:signal-text={active}>{active ? signal.activity : run.summary}</span>
       {/if}
     </button>
     {#if node.children.length}
@@ -150,7 +149,7 @@
   summary .meta { margin-right: 8px; }
   .picker, .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .picker select { flex: 1; min-width: 140px; background: var(--terminal-bg, #232323); }
-  button, select {
+  button:not(.team-signal), select {
     background: transparent;
     color: inherit;
     font: inherit;
@@ -174,26 +173,21 @@
     opacity: 0.35;
   }
   li li:last-child::before { height: 32px; }
-  li li::after {
-    content: "";
-    position: absolute;
-    width: 20px;
-    left: -20px;
-    top: 32px;
-    border-top: 1px solid currentColor;
-    opacity: 0.35;
-  }
-  li.active::after { color: var(--tone); opacity: 1; border-top-width: 2px; }
+  .handoff { position: absolute; left: -20px; top: 26px; fill: none; stroke: currentColor; }
+  .handoff path:not([data-tone=working],[data-tone=waiting]) { opacity: .4; }
   li button {
     display: grid;
     gap: 5px;
     text-align: left;
     width: 100%;
-    border-left: 3px solid var(--tone);
+    border-radius: 8px;
+    padding: 9px 12px;
+    cursor: pointer;
+    font: inherit;
     overflow-wrap: anywhere;
   }
-  button:hover { background: var(--titlebar-hover-bg, #8882); }
+  button:hover { outline: 1px solid var(--pane-active-border, #3a6df0); outline-offset: 2px; }
   .tree strong { font-weight: 500; }
-  .state { margin-left: auto; color: var(--tone); font-size: 11px; }
+  .state { margin-left: auto; font-size: 11px; }
   .summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 </style>

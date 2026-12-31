@@ -6,8 +6,10 @@
   import { startTeamMission, type AgentSpec } from "$lib/core/agents-client";
   import { workspaceStore } from "$lib/layout/workspace-store.svelte";
   import { kanbanStore } from "$lib/kanban/kanban-store.svelte";
+  import TeamFlowGraph from "./TeamFlowGraph.svelte";
+  import { stepDisplay } from "./team-display";
   import { agentsStore } from "./agents-store.svelte";
-  import { buildStages, graph, stage, strategies, suggest, type Desk, type Strategy, type Plan } from "./team-plan";
+  import { buildStages, stage, strategies, suggest, type Desk, type Strategy, type Plan } from "./team-plan";
 
   let { projectId, agents, entryId, initialGoal, initialPlan, initialId, onStarted }: {projectId:string; agents:AgentSpec[]; entryId:string; initialGoal:string;initialPlan?:Plan;initialId?:string;onStarted?:(id:string)=>void} = $props();
   const label = (key:string) => key==="adaptive" ? t("agents.teams.dynamic.adaptive") : t(("agents.teams.flow."+key) as MessageKey);
@@ -43,7 +45,7 @@
   const active = $derived(flow && !flow.ended && !flow.cancelled);
   const plan = $derived(flow?.plan ?? draft);
   const current = $derived(plan.stages[index]);
-  const layout = $derived(graph(plan.stages));
+  const signals = $derived(plan.stages.map(stepDisplay));
   const source = $derived(agents.find(a=>a.id===policy));
   const name = (id:string)=> agents.find(a=>a.id===id)?.name ?? id;
   const chosen = $derived(strategy==="auto"?suggest(draft.goal):strategy);
@@ -110,24 +112,6 @@
   async function external(fn:()=>Promise<unknown>){
     busy=true;error="";notice="";
     try{await fn();notice=label("saved")}catch(e){error=String(e)}finally{busy=false}
-  }
-  function pan(node: HTMLDivElement){
-    let x=0,y=0;
-    function down(event:PointerEvent){
-      if(event.button!==0 || (event.target as Element).closest("button"))return;
-      x=event.clientX+node.scrollLeft;y=event.clientY+node.scrollTop;
-      node.setPointerCapture(event.pointerId);
-    }
-    function move(event:PointerEvent){
-      if(!node.hasPointerCapture(event.pointerId))return;
-      node.scrollTo(x-event.clientX,y-event.clientY);
-    }
-    node.addEventListener("pointerdown",down);
-    node.addEventListener("pointermove",move);
-    return {destroy(){
-      node.removeEventListener("pointerdown",down);
-      node.removeEventListener("pointermove",move);
-    }};
   }
   onMount(()=>{
     void kanbanStore.init();
@@ -226,31 +210,7 @@
     <input type="range" min="0.45" max="1.5" step="0.05" bind:value={zoom} aria-label={label("zoom")}/>
     <button onclick={()=>zoom=1}>{Math.round(zoom*100)}%</button>
   </div>
-  <div class="viewport" use:pan>
-    <div style:width={layout.width*zoom+"px"} style:height={layout.height*zoom+"px"} class="bounds">
-      <div class="canvas" style:transform={"scale("+zoom+")"} style:width={layout.width+"px"} style:height={layout.height+"px"}>
-        <svg width={layout.width} height={layout.height} aria-hidden="true">
-          {#each plan.stages as s,i}
-            {@const b=layout.points[i]}
-            {#each s.deps as d}
-              {@const a=layout.points[d]}
-              <path class:live={s.state==="running"} class:lit={i===index || d===index}
-                d={`M${a.x+184} ${a.y+36} C${a.x+212} ${a.y+36} ${b.x-24} ${b.y+36} ${b.x} ${b.y+36} m-7 -4 l7 4 -7 4`}/>
-            {/each}
-          {/each}
-        </svg>
-        {#each plan.stages as s,i}
-          {@const p=layout.points[i]}
-          {@const live=agentsStore.lastRun[s.agent]}
-          {@const activity=s.state==="running" && live?.id===s.run ? live.activity : ""}
-          <button class="node" class:selected={i===index} data-status={s.state} style:left={p.x+"px"} style:top={p.y+"px"} onclick={()=>focus(i)} title={activity || s.task}>
-            <span>{i+1} · {name(s.agent)}</span>
-            <small>{activity || (s.state?label(s.state):s.task)}</small>
-          </button>
-        {/each}
-      </div>
-    </div>
-  </div>
+  <TeamFlowGraph steps={plan.stages} {signals} {name} {index} {zoom} select={focus}/>
 
   {#if current}
     <section>
@@ -298,8 +258,8 @@
             {/if}
           </div>
         {/if}
-        {#if current.state==="running" && agentsStore.lastRun[current.agent]?.id===current.run}
-          <small>{agentsStore.lastRun[current.agent]?.activity}</small>
+        {#if current.state==="running"}
+          <small>{signals[index].detail}</small>
         {/if}
         {#if current.verdict}<small>{t(("agents.teams.dynamic."+current.verdict) as MessageKey)}</small>{/if}
         {#if current.retryAt && current.state==="queued"}<small>{t("agents.teams.dynamic.retrying")}</small>{/if}
@@ -371,7 +331,7 @@
 <style>
   .desk,section {display:flex;flex-direction:column;gap:12px;min-width:0;overflow-wrap:anywhere;--edge:var(--tabbar-border,#555);--accent:var(--pane-active-border,#3a6df0)}
   .row,label {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  section,details,.viewport {border:1px solid var(--edge);border-radius:9px;padding:12px}
+  section,details {border:1px solid var(--edge);border-radius:9px;padding:12px}
   summary,button,select {cursor:pointer}
   summary {padding:3px 0}
   details[open] summary {margin-bottom:10px}
@@ -383,18 +343,5 @@
   button:disabled {opacity:.48;cursor:default}
   small {opacity:.78;font-size:.94em}
   pre {white-space:pre-wrap;overflow:auto;max-height:18em;font:inherit;user-select:text}
-  [role=alert],.node[data-status=failed]{color:#e06b62}
-  .viewport {cursor:grab;touch-action:none;overflow:auto;max-height:350px;background:radial-gradient(var(--edge) .7px,transparent 1px) 0 0/16px 16px}
-  .bounds {position:relative;margin:auto;overflow:clip;overflow-clip-margin:6px}
-  .canvas {transform-origin:top left;position:absolute}
-  path {stroke:currentColor;opacity:.35;stroke-width:1.5;fill:none}
-  path.lit,path.live {stroke:var(--accent);opacity:1;stroke-width:2}
-  path.live {stroke-dasharray:6 4;animation:run .75s linear infinite}
-  @keyframes run {to{stroke-dashoffset:-20}}
-  @media(prefers-reduced-motion:reduce){path.live{animation:none}}
-  .node {position:absolute;width:184px;height:72px;text-align:left;border-left:4px solid var(--edge)}
-  .node span,.node small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:3px 0}
-  .node[data-status=running]{border-color:var(--accent)}
-  .node[data-status=done]{border-left-color:#35b585}
-  .node[data-status=held]{border-left-color:#dda343}
+  [role=alert]{color:#e06b62}
 </style>
