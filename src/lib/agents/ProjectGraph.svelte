@@ -137,13 +137,13 @@
   .preview {
     position: absolute;
     border-radius: 7px;
-    color: inherit;
+    color: var(--tabbar-active-fg, #fafafa);
     font: inherit;
     text-align: left;
     font-size: 12px;
     cursor: pointer;
-    background: var(--tabbar-active-bg-solid, #222);
-    border: 1px solid var(--tabbar-border, #444);
+    background: color-mix(in srgb, currentColor 11%, var(--tabbar-active-bg-solid, #282a36));
+    border: 1px solid color-mix(in srgb, currentColor 30%, var(--tabbar-border, #444));
     padding: 4px 10px;
   }
   .preview[aria-pressed=true], .preview:hover { outline: 2px solid var(--pane-active-border, #3a6df0); }

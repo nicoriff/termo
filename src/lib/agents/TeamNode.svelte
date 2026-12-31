@@ -46,7 +46,7 @@
   button:focus-visible { outline-color: currentColor; }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
   .name { font-size: 13px; font-weight: 500; }
-  .caption { font-size: 11px; opacity: .76; }
+  .caption { font-size: 11px; }
   .signal-text { font-size: 12px; }
   .signal-text::before {
     content: "";

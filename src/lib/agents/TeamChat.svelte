@@ -295,7 +295,7 @@
   .actions { flex-wrap:nowrap; justify-content:space-between; }
   .history { flex:1; min-height:116px; overflow:auto; scrollbar-width:thin; }
   .bubble { width:fit-content; max-width:90%; border-radius:10px; background:#8881; padding:10px 14px; margin-bottom:12px; overflow-wrap:anywhere; line-height:1.55; }
-  .bubble.team-signal { margin: 6px 7px 12px; background: color-mix(in srgb, var(--signal) 14%, var(--signal-base)); }
+  .bubble.team-signal { margin: 6px 7px 12px; background: var(--signal-fill); }
   .mine { margin-left:auto; background:color-mix(in srgb,var(--accent) 17%,transparent); }
   .text { white-space:pre-wrap; }
   small { opacity:.78; }

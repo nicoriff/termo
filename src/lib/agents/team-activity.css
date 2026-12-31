@@ -1,20 +1,23 @@
 /* Shared by run cards and both diagrams. Selection uses an independent outline. */
 .team-signal {
-  --signal-base: var(--tabbar-active-bg-solid, #202124);
-  border: 1px solid color-mix(in srgb, var(--signal) 55%, var(--tabbar-border, #444));
+  --signal-base: var(--tabbar-active-bg-solid, #282a36);
+  --signal-ink: var(--tabbar-active-fg, #fafafa);
+  --signal-fill: color-mix(in srgb, var(--signal) 19%, var(--signal-base));
+  appearance: none;
+  border: 1px solid color-mix(in srgb, var(--signal) 74%, var(--signal-base));
   border-left: 3px solid var(--signal);
-  background: var(--signal-base);
-  color: var(--tabbar-active-fg, inherit);
+  background: var(--signal-fill);
+  color: var(--signal-ink);
+}
+.team-signal[data-tone="idle"] {
+  --signal-fill: color-mix(in srgb, var(--signal-ink) 11%, var(--signal-base));
 }
 .team-signal:is([data-tone="working"], [data-tone="waiting"]) {
-  background: color-mix(in srgb, var(--signal) 14%, var(--signal-base));
+  --signal-fill: color-mix(in srgb, var(--signal) 23%, var(--signal-base));
   border-color: var(--signal);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--signal) 24%, transparent);
 }
-.team-signal .signal-text {
-  color: color-mix(in srgb, var(--signal) 68%, currentColor);
-}
-.team-signal[data-tone="idle"] .signal-text { color: inherit; opacity: .76; }
+.team-signal .signal-text { color: var(--signal-ink); }
 .team-wire:is([data-tone="working"], [data-tone="waiting"]) {
   stroke: var(--signal);
   opacity: 1;
